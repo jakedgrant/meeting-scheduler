@@ -87,10 +87,16 @@ private struct PollDetailScreen: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
-        .task(id: model.currentAccountId) {
+        // Clears what the previous account had open. This can't go in the `.task` below, which also
+        // reruns whenever the screen reappears. An interactive swipe back from the responses screen
+        // makes this screen reappear as the gesture starts, and clearing `selectedTimeOption`
+        // mid-gesture pops this screen too.
+        .onChange(of: model.currentAccountId) {
             finalTimeOption = nil; selectedTimeOption = nil
             showClosePollAlert = false; showSelectFinalDateAlert = false
             showParticipants = false; showShareCode = false; showEditPoll = false
+        }
+        .task(id: model.currentAccountId) {
             await model.load()
         }
         .onDisappear { model.suspend() }
