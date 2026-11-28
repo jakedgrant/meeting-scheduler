@@ -3,11 +3,22 @@ import Shared
 
 // MARK: - ParticipantsSheet
 
-/// The poll's participant list, opened from the poll detail toolbar.
+/// The poll's participant list, opened from the poll detail toolbar. A participant of an open
+/// poll can leave it from here.
 struct ParticipantsSheet: View {
     let participants: [PollParticipant]
     let isCurrentUser: (PollParticipant) -> Bool
+    var leave: LeaveAction?
     @Environment(\.dismiss) private var dismiss
+    @State private var confirmsLeave = false
+
+    /// Present only while the viewer can leave the poll.
+    struct LeaveAction {
+        let isEnabled: Bool
+        let isLeaving: Bool
+        let error: String?
+        let perform: () -> Void
+    }
 
     private var submittedCount: Int {
         participants.filter { $0.submittedAt != nil }.count
@@ -31,6 +42,29 @@ struct ParticipantsSheet: View {
                         Text("\(submittedCount) of \(participants.count) submitted")
                     }
                 }
+                if let leave {
+                    Section {
+                        Button("Leave Poll", systemImage: "rectangle.portrait.and.arrow.right", role: .destructive) {
+                            confirmsLeave = true
+                        }
+                        .disabled(!leave.isEnabled)
+                    } footer: {
+                        if let error = leave.error {
+                            Text(error)
+                                .foregroundStyle(.red)
+                                .accessibilityIdentifier("poll-leave-error")
+                        } else {
+                            Text("Leaving removes your availability and comment.")
+                        }
+                    }
+                }
+            }
+            // Closing the sheet mid-leave would hide whether it worked.
+            .interactiveDismissDisabled(leave?.isLeaving ?? false)
+            .confirmationDialog("Leave this poll?", isPresented: $confirmsLeave, titleVisibility: .visible) {
+                Button("Leave Poll", role: .destructive) { leave?.perform() }
+            } message: {
+                Text("Your availability and comment will be removed. This can't be undone.")
             }
             .navigationTitle("Participants")
             #if os(iOS)
@@ -39,6 +73,7 @@ struct ParticipantsSheet: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "xmark") { dismiss() }
+                        .disabled(leave?.isLeaving ?? false)
                 }
             }
         }
@@ -103,7 +138,8 @@ struct ShareCodeSheet: View {
             PollParticipant(pollId: pollId, userId: me, submittedAt: Date(timeIntervalSince1970: 1_800_000_000)),
             PollParticipant(pollId: pollId, anonymousName: "Guest"),
         ],
-        isCurrentUser: { $0.userId == me }
+        isCurrentUser: { $0.userId == me },
+        leave: .init(isEnabled: true, isLeaving: false, error: nil, perform: {})
     )
 }
 

@@ -520,6 +520,14 @@ export type Database = {
         }
         Returns: Json
       }
+      leave_poll: {
+        Args: {
+          poll_uuid: string | null
+          participant_uuid?: string | null
+          guest_token?: string | null
+        }
+        Returns: Json
+      }
       list_poll_responses: {
         Args: {
           poll_uuid: string | null

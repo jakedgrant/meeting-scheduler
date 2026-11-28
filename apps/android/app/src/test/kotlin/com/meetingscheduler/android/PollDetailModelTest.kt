@@ -38,10 +38,12 @@ class PollDetailModelTest {
         override var creationAccountId: String? = "account"
         var generation = 1
         override val creationAccountKey get() = "$creationAccountId:$generation"
-        val session = AvailabilitySaveSession { "request" }
+        var session = AvailabilitySaveSession { "request" }
         var availability: suspend () -> AvailabilitySnapshot = { error("unexpected availability read") }
         var save: suspend (AvailabilitySaveRequest) -> AvailabilitySnapshot = { error("unexpected save") }
         var join: suspend () -> PollParticipant = { error("unexpected join") }
+        var leave: suspend () -> Unit = { error("unexpected leave") }
+        val leftAs = mutableListOf<String>()
         var update: suspend (PollEditDraft) -> Poll = { error("Unexpected edit") }
         var finalize: suspend (String) -> Poll = { error("unexpected finalize") }
         override fun availabilitySession(pollId: String) = session
@@ -49,6 +51,7 @@ class PollDetailModelTest {
         override fun cachedPollDetail(pollId: String) = cached
         override suspend fun loadPollDetail(pollId: String) = detail()
         override suspend fun joinPoll(pollId: String) = join()
+        override suspend fun leavePoll(pollId: String, participantId: String) { leftAs += participantId; leave() }
         override suspend fun getAvailability(pollId: String) = availability()
         override suspend fun saveAvailability(pollId: String, request: AvailabilitySaveRequest) = save(request)
         override suspend fun updatePoll(draft: PollEditDraft): Poll = update(draft)
@@ -461,5 +464,109 @@ class PollDetailModelTest {
         assertEquals(DeadlineStatus.CLOSING_SOON, model.deadlineStatus(now + 1.seconds))
         assertEquals(DeadlineStatus.PAST_DUE, model.deadlineStatus(now))
         assertEquals(DeadlineStatus.PAST_DUE, model.deadlineStatus(now - 1.seconds))
+    }
+
+    @Test fun memberLeavesAnOpenPollAndTheirAnswersAndRetryAreGone() = runBlocking<Unit> {
+        var leaves = 0
+        val polls = FakePolls({ detail }).apply { availability = { savedSnapshot }; leave = { leaves++ } }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        assertTrue(model.offersLeave)
+        model.setResponse("second", AvailabilityStatus.AVAILABLE)
+        model.updateComment("Unsent draft")
+        model.leave()
+        assertEquals(1, leaves)
+        assertEquals(listOf("member"), polls.leftAs)
+        assertTrue(model.hasLeftPoll)
+        assertNull(model.myParticipant)
+        assertEquals(listOf(other), model.participants)
+        assertTrue(model.responses.none { it.participantId == "member" })
+        assertTrue(model.localResponses.isEmpty())
+        assertEquals("", model.localComment)
+        assertNull(polls.session.snapshot)
+        assertNull(polls.session.pendingDraft)
+        assertFalse(model.offersLeave)
+        assertFalse(model.isLeaving)
+    }
+
+    @Test fun ownerLeavesAsAParticipantAndStaysOnThePoll() = runBlocking<Unit> {
+        val owned = poll.copy(creatorId = "account")
+        val polls = FakePolls({ detail.copy(poll = owned) }).apply { availability = { savedSnapshot }; leave = {} }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        model.leave()
+        assertFalse(model.hasLeftPoll)
+        assertEquals(owned, model.poll)
+        assertNull(model.myParticipant)
+        assertTrue(model.isCreator)
+    }
+
+    @Test fun closedAndPastDuePollsDoNotOfferLeave() = runBlocking<Unit> {
+        for (closed in listOf(poll.copy(status = PollStatus.CLOSED), poll.copy(closesAt = now - 1.seconds),
+                              poll.copy(status = PollStatus.CLOSED, selectedStartTime = first.startTime, selectedEndTime = first.endTime))) {
+            val polls = FakePolls({ detail.copy(poll = closed) }).apply { availability = { savedSnapshot } }
+            val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+            model.load()
+            assertNotNull(model.myParticipant)
+            assertFalse(model.offersLeave)
+            model.leave() // The fake fails the test if a leave is sent.
+            assertNotNull(model.myParticipant)
+        }
+        val open = FakePolls({ detail.copy(poll = poll.copy(closesAt = now + 1.hours)) }).apply { availability = { savedSnapshot } }
+        val model = PollDetailModel("poll", open, FakeCalendar(), clock)
+        model.load()
+        assertTrue(model.offersLeave)
+    }
+
+    @Test fun rejectedLeaveKeepsTheMembershipAndExplainsWhy() = runBlocking<Unit> {
+        val polls = FakePolls({ detail }).apply { availability = { savedSnapshot }; leave = { throw PollLeaveClosed() } }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        model.leave()
+        assertEquals("This poll is closed, so you can no longer leave it.", model.leaveError)
+        assertEquals(member.id, model.myParticipant?.id)
+        assertFalse(model.hasLeftPoll)
+        polls.leave = { throw java.io.IOException("offline") }
+        model.leave()
+        assertEquals("Leaving could not be confirmed. Tap Leave Poll to retry safely.", model.leaveError)
+        assertTrue(model.canLeave)
+        assertEquals(3L, polls.session.snapshot?.version)
+    }
+
+    @Test fun aSecondTapWhileLeavingSendsNothingAndALateResultAfterAnAccountChangeIsDropped() = runBlocking<Unit> {
+        val reply = CompletableDeferred<Unit>()
+        var leaves = 0
+        val polls = FakePolls({ detail }).apply { availability = { savedSnapshot }; leave = { leaves++; reply.await() } }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        val leaving = async(start = CoroutineStart.UNDISPATCHED) { model.leave() }
+        assertTrue(model.isLeaving)
+        assertFalse(model.canLeave)
+        model.leave()
+        assertEquals(1, leaves)
+        polls.generation++
+        reply.complete(Unit)
+        leaving.await()
+        assertFalse(model.hasLeftPoll)
+        assertEquals(member.id, model.myParticipant?.id)
+    }
+
+    @Test fun aRetryLeftFromAnEarlierMembershipDoesNotAttachToTheRejoinedOne() = runBlocking<Unit> {
+        // A pending retry survives from a membership that ended (for example a leave whose reply was lost).
+        val rejoined = member.copy(id = "rejoined")
+        val fresh = AvailabilitySnapshot("rejoined", "poll", 1, null, emptyList())
+        val polls = FakePolls({ detail.copy(participants = listOf(rejoined, other)) }).apply {
+            session = AvailabilitySaveSession(initial = AvailabilityRecovery(savedSnapshot,
+                AvailabilitySaveRequest("old", AvailabilityDraft(mapOf("first" to AvailabilityStatus.AVAILABLE), "Removed"), 3)))
+            availability = { fresh }
+        }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        assertEquals("rejoined", model.myParticipant?.id)
+        assertNull(polls.session.pendingDraft)
+        assertEquals(fresh, polls.session.snapshot)
+        assertTrue(model.localResponses.isEmpty())
+        assertEquals("", model.localComment)
+        assertTrue(model.responses.none { it.participantId == "member" })
     }
 }

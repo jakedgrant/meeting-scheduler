@@ -58,6 +58,12 @@ public final class PollDetailModel {
     public private(set) var isLoading = true
     public private(set) var isSelectingFinalDate = false
     public private(set) var isChangingPoll = false
+    /// Set once the account leaves a poll it does not own. The poll drops out of its list, so
+    /// the screen closes.
+    public private(set) var hasLeftPoll = false
+    /// Why the last leave failed, shown with the Leave Poll button rather than with other commands.
+    public private(set) var leaveError: String?
+    public private(set) var isLeaving = false
 
     private let auth: any AuthServiceProtocol
     private let polls: any PollServiceProtocol
@@ -129,6 +135,12 @@ public final class PollDetailModel {
 
     public var canMutatePoll: Bool { !isLoading && !isChangingPoll && !editor.isSaving && displaysCurrentAccount }
 
+    /// Only a participant of an open poll can leave it.
+    public var offersLeave: Bool { myParticipant != nil && acceptsResponses && displaysCurrentAccount }
+
+    /// Whether a leave can start now, rather than waiting for another command to finish.
+    public var canLeave: Bool { offersLeave && canMutatePoll }
+
     /// Whether the draft answers at least one time option and differs from what is saved, so a
     /// submit would send something new. A save that failed leaves the draft unsaved, so a retry
     /// stays possible.
@@ -189,6 +201,7 @@ public final class PollDetailModel {
         editor.selectAccount(account, pollId: pollId)
         poll = nil; timeOptions = []; participants = []; responses = []; myParticipantId = nil
         calendarCheck = .none; conflictEvents = [:]; isCheckingCalendar = false; actionError = nil; commentError = nil
+        leaveError = nil
         calendarAdd = .idle
         isSelectingFinalDate = false
         if let cached = polls.cachedPollDetail(id: pollId) { applyDetail(cached) }
@@ -226,6 +239,7 @@ public final class PollDetailModel {
     /// Ends the visit. The editor keeps its draft for the next one.
     public func suspend() {
         isChangingPoll = false
+        isLeaving = false
         editor.suspend()
         generation &+= 1
     }
@@ -308,6 +322,39 @@ public final class PollDetailModel {
                     ?? String(localized: "The poll could not be joined. Reload the poll and try again.")
             },
             onCompletion: { self.isChangingPoll = false },
+            isCurrent: { generation == self.generation }
+        )
+    }
+
+    /// Removes the account's membership with its answers and comment. The owner stays on the
+    /// poll and can rejoin; for anyone else the poll drops out of their list and `hasLeftPoll`
+    /// closes the screen.
+    @discardableResult
+    public func leave() -> Task<Void, Never>? {
+        guard canLeave, let participant = myParticipant, let account = auth.currentUserId else { return nil }
+        isChangingPoll = true
+        isLeaving = true
+        leaveError = nil
+        let generation = generation
+        let ownsPoll = isCreator
+        return auth.performSessionTask(
+            operation: { _ in
+                try await self.polls.leavePoll(pollId: self.pollId, participantId: participant.id)
+                // The screen may have closed while waiting; its stored draft must not outlive the leave.
+                AvailabilityEditor.forgetRecovery(accountId: account, pollId: self.pollId)
+            },
+            onSuccess: { _ in
+                self.editor.discard()
+                self.participants.removeAll { $0.id == participant.id }
+                self.responses.removeAll { $0.participantId == participant.id }
+                self.myParticipantId = nil
+                if !ownsPoll { self.hasLeftPoll = true }
+            },
+            onFailure: { error in
+                self.leaveError = (error as? PollError)?.errorDescription
+                    ?? String(localized: "Leaving could not be confirmed. Tap Leave Poll to try again.")
+            },
+            onCompletion: { self.isChangingPoll = false; self.isLeaving = false },
             isCurrent: { generation == self.generation }
         )
     }

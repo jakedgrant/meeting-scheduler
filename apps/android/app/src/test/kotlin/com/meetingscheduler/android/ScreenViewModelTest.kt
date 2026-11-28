@@ -60,6 +60,7 @@ class ScreenViewModelTest {
         override fun availabilitySession(pollId: String) = AvailabilitySaveSession { "request" }
         override suspend fun loadPollDetail(pollId: String): PollDetail { loads += 1; return load() }
         override suspend fun joinPoll(pollId: String): PollParticipant = error("unexpected")
+        override suspend fun leavePoll(pollId: String, participantId: String) = error("unexpected")
         override suspend fun getAvailability(pollId: String): AvailabilitySnapshot = error("unexpected")
         override suspend fun saveAvailability(pollId: String, request: AvailabilitySaveRequest): AvailabilitySnapshot = error("unexpected")
         override suspend fun updatePoll(draft: PollEditDraft): Poll = error("Unexpected poll edit")

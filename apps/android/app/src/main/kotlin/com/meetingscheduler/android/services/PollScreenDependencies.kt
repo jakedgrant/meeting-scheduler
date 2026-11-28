@@ -47,6 +47,8 @@ interface PollListPolls : PollAccount {
 interface PollDetailPolls : PollResponsesPolls {
     fun availabilitySession(pollId: String): AvailabilitySaveSession
     suspend fun joinPoll(pollId: String): PollParticipant
+    /** Removes the account's membership, answers and comment from an open poll. */
+    suspend fun leavePoll(pollId: String, participantId: String)
     suspend fun getAvailability(pollId: String): AvailabilitySnapshot
     suspend fun saveAvailability(pollId: String, request: AvailabilitySaveRequest): AvailabilitySnapshot
     suspend fun updatePoll(draft: PollEditDraft): Poll

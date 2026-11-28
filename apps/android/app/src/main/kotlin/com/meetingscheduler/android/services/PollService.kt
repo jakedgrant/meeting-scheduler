@@ -24,6 +24,9 @@ private const val TAG = "PollService"
 @Serializable
 private data class JoinPollResult(val participant: PollParticipant, val created: Boolean)
 
+@Serializable
+private data class LeavePollResult(val left: Boolean)
+
 interface PollSessionIdentity {
     val pollUserId: String?
     val identityGeneration: Long
@@ -108,6 +111,17 @@ class PollService(
         retryLoadsMore = false
         pollParticipantCounts = emptyMap()
         pollTimeRanges = emptyMap()
+    }
+
+    /** A list read started before a local list change cannot restore the old rows. */
+    private fun fenceListReads() {
+        creationRevision += 1
+        if (isLoading && listTotalCount == null) {
+            retryLoadsMore = false
+            listLoadError = "Refresh to load your poll history."
+        }
+        isLoading = false
+        isLoadingMore = false
     }
 
     private suspend fun <T> withSession(action: suspend () -> T): T {
@@ -327,13 +341,7 @@ class PollService(
         check(response.poll.creatorId == userId && response.timeOptions.isNotEmpty()
             && response.timeOptions.all { it.pollId == response.poll.id }) { "Creation returned an invalid poll or options." }
         // Install only the authoritative result, once even after a lost reply/replay.
-        creationRevision += 1
-        if (isLoading && listTotalCount == null) {
-            retryLoadsMore = false
-            listLoadError = "Refresh to load your poll history."
-        }
-        isLoading = false
-        isLoadingMore = false
+        fenceListReads()
         if (myPolls.none { it.id == response.poll.id }) listTotalCount = listTotalCount?.plus(1)
         pollParticipantCounts = pollParticipantCounts + (response.poll.id to 0)
         val starts = response.timeOptions.map { it.startTime }
@@ -379,13 +387,7 @@ class PollService(
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
         if (key != creationAccountKey) throw kotlinx.coroutines.CancellationException("Account changed")
         check(saved.id == draft.original.id && saved.creatorId == owner) { "The saved poll could not be confirmed." }
-        creationRevision += 1
-        if (isLoading && listTotalCount == null) {
-            retryLoadsMore = false
-            listLoadError = "Refresh to load your poll history."
-        }
-        isLoading = false
-        isLoadingMore = false
+        fenceListReads()
         myPolls = myPolls.map { if (it.id == saved.id) saved else it }
         createdPolls = createdPolls.map { if (it.id == saved.id) saved else it }
         joinedPolls = joinedPolls.map { if (it.id == saved.id) saved else it }
@@ -466,6 +468,41 @@ class PollService(
             }
             throw error
         }
+    }
+
+    /**
+     * Only open polls can be left. Leaving one already left succeeds, so an unconfirmed leave can
+     * be retried; naming the membership keeps a stale screen from removing a newer one. A poll the
+     * account does not own leaves its list.
+     */
+    override suspend fun leavePoll(pollId: String, participantId: String): Unit = withDetailMutation(pollId) {
+        val userId = creationAccountId ?: throw PollError.NotAuthenticated
+        val accountKey = creationAccountKey
+        try {
+            accountRpc("leave_poll", buildJsonObject {
+                put("poll_uuid", pollId)
+                put("participant_uuid", participantId)
+            }).decodeAs<LeavePollResult>()
+        } catch (error: Exception) {
+            if (creationAccountKey != accountKey) throw kotlinx.coroutines.CancellationException("Account changed")
+            if (error is io.github.jan.supabase.postgrest.exception.PostgrestRestException && error.code == "42501") {
+                if (error.error == "Poll is not accepting changes") throw PollLeaveClosed()
+                // The membership on screen was replaced elsewhere; retrying with it can never succeed.
+                if (error.error == "Poll access denied") throw PollMembershipChanged()
+            }
+            throw error
+        }
+        if (creationAccountKey != accountKey) throw kotlinx.coroutines.CancellationException("Account changed")
+        // Cleared here as well as in the screen model, so the stored retry goes even if the model
+        // was recreated. A cancelled leave skips this; the next availability load drops it instead.
+        availabilityRecovery?.clear(userId, pollId)
+        if (myPolls.firstOrNull { it.id == pollId }?.creatorId == userId) return@withDetailMutation
+        fenceListReads()
+        if (myPolls.any { it.id == pollId }) listTotalCount = listTotalCount?.let { maxOf(it - 1, 0) }
+        myPolls = myPolls.filterNot { it.id == pollId }
+        joinedPolls = joinedPolls.filterNot { it.id == pollId }
+        pollParticipantCounts = pollParticipantCounts - pollId
+        pollTimeRanges = pollTimeRanges - pollId
     }
 
     // MARK: - Availability Responses

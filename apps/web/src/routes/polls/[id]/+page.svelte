@@ -24,6 +24,7 @@
 		updatePollStatus,
 		setSelectedFinalDate,
 		joinPoll,
+		leavePoll,
 		saveAvailability,
 		loadAvailability
 	} from '$lib/stores/polls';
@@ -51,6 +52,8 @@
 	let editingPoll = $state<Poll | null>(null);
 	let joiningPoll = $state(false);
 	let joinError = $state('');
+	let leavingPoll = $state(false);
+	let leaveError = $state('');
 
 	let detail: ReturnType<typeof ownPollDetail> | undefined;
 	const pageSession = createPollPageSession();
@@ -104,6 +107,7 @@
 			editor.setOwner(value?.id ?? null);
 			pageSession.invalidate();
 			joiningPoll = false; joinError = ''; anonymousName = ''; commentError = '';
+			leavingPoll = false; leaveError = '';
 			selectingFinalDate = false; showCalendarDropdown = false; editingPoll = null;
 		});
 		mounted = true;
@@ -125,6 +129,8 @@
 			editingPoll = null;
 			joiningPoll = false;
 			joinError = '';
+			leavingPoll = false;
+			leaveError = '';
 			void detail?.load(pollId);
 		}
 	});
@@ -213,6 +219,36 @@
 			if (isCurrent()) joinError = joinFailureMessage(err, !joinedUserId);
 		} finally {
 			if (isCurrent()) joiningPoll = false;
+		}
+	}
+
+	// Only open polls can be left. A member who does not own the poll returns to
+	// their list, which no longer shows it; an owner or guest stays on the page,
+	// which offers a rejoin.
+	async function handleLeavePoll() {
+		if (!myParticipant) return;
+		if (!confirm('Leave this poll? Your availability and comment will be removed. This cannot be undone.')) return;
+		const sessionIsCurrent = pageSession.capture();
+		const leftPollId = pollId;
+		const participantId = myParticipant.id;
+		// A guest's editor changes owner as soon as the capability is dropped, so capture its draft first.
+		const forgetDraft = editor.recoveryToForget();
+		const leftUserId = $user?.id;
+		const ownsPoll = isCreator;
+		const isCurrent = () => sessionIsCurrent() && pollId === leftPollId && $user?.id === leftUserId;
+		leavingPoll = true;
+		leaveError = '';
+		try {
+			await leavePoll(leftPollId, participantId);
+			forgetDraft();
+			if (!isCurrent()) return;
+			editor.discard();
+			if (leftUserId && !ownsPoll) await goto('/polls');
+			else await detail?.load(leftPollId);
+		} catch (err) {
+			if (isCurrent()) leaveError = err instanceof Error ? err.message : 'We could not confirm that you left this poll. Please retry.';
+		} finally {
+			if (isCurrent()) leavingPoll = false;
 		}
 	}
 
@@ -612,7 +648,13 @@
 				{/if}
 			</div>
 
-			<PollParticipants participants={$currentPollParticipants} currentParticipantId={myParticipant?.id} />
+			<PollParticipants
+				participants={$currentPollParticipants}
+				currentParticipantId={myParticipant?.id}
+				onLeave={myParticipant && pollAcceptsResponses ? handleLeavePoll : undefined}
+				leaving={leavingPoll}
+				{leaveError}
+			/>
 		</div>
 
 		{#if isCreator && $currentPoll.status === 'active'}

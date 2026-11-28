@@ -70,16 +70,20 @@ function saveError(error: unknown): { message: string; conflict: boolean } {
 const recovery = new Map<string, string>()
 const recoveryKey = (owner: string, snapshot: AvailabilitySnapshot) =>
   `meeting-scheduler:availability:${owner}:${snapshot.poll_id}:${snapshot.participant_id}`
+const emptyState = (): EditorState => ({
+	snapshot: null, responses: {}, comment: '', dirty: false, saving: false, error: null, conflict: false, saved: false
+})
+function forgetRecovery(key: string) {
+	recovery.delete(key)
+	try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key) } catch { /* Save is authoritative. */ }
+}
 
 /** Shared by the poll page and its in-process integration tests. */
 export function createAvailabilityEditor(commands: {
 	save: (save: AvailabilitySave) => Promise<AvailabilitySnapshot>
 	load: (pollId: string, participantId: string) => Promise<AvailabilitySnapshot>
 }) {
-	const state = writable<EditorState>({
-		snapshot: null, responses: {}, comment: '', dirty: false,
-		saving: false, error: null, conflict: false, saved: false
-	})
+	const state = writable<EditorState>(emptyState())
 	let pending: AvailabilitySave | null = null
 	let generation = 0
 	let owner: string | null = null
@@ -92,10 +96,7 @@ export function createAvailabilityEditor(commands: {
 		try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, raw) } catch { /* In-memory recovery still works. */ }
 	}
 	function clearRecovery(snapshot: AvailabilitySnapshot) {
-		if (!owner) return
-		const key = recoveryKey(owner, snapshot)
-		recovery.delete(key)
-		try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key) } catch { /* Save is authoritative. */ }
+		if (owner) forgetRecovery(recoveryKey(owner, snapshot))
 	}
 	function setOwner(next: string | null) {
 		if (owner === next) return
@@ -103,7 +104,7 @@ export function createAvailabilityEditor(commands: {
 		generation++
 		owner = next
 		pending = null
-		state.set({ snapshot: null, responses: {}, comment: '', dirty: false, saving: false, error: null, conflict: false, saved: false })
+		state.set(emptyState())
 	}
 	const sameIdentity = (a: AvailabilitySnapshot | null, b: AvailabilitySnapshot) =>
 		a?.poll_id === b.poll_id && a.participant_id === b.participant_id
@@ -209,6 +210,23 @@ export function createAvailabilityEditor(commands: {
 	return {
 		subscribe: state.subscribe, initialize, setOwner, save, reloadAfterConflict,
 		invalidate() { remember(); generation++; state.update(value => ({ ...value, saving: false })) },
+		/**
+		 * Captures the current draft's recovery key before a leave. The returned function
+		 * forgets that draft once the leave commits, even if the page has changed owner since.
+		 */
+		recoveryToForget() {
+			const { snapshot } = get(state)
+			const key = owner && snapshot ? recoveryKey(owner, snapshot) : null
+			return () => { if (key) forgetRecovery(key) }
+		},
+		/** After leaving the poll: the answers are gone, so their draft and pending save must not return. */
+		discard() {
+			const { snapshot } = get(state)
+			if (snapshot) clearRecovery(snapshot)
+			generation++
+			pending = null
+			state.set(emptyState())
+		},
 		setResponse: (timeOptionId: string, status: AvailabilityStatus) => edit({
 			responses: { ...get(state).responses, [timeOptionId]: {
 				time_option_id: timeOptionId, status, note: get(state).responses[timeOptionId]?.note ?? null

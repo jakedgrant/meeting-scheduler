@@ -56,6 +56,13 @@ class AvailabilitySaveSession(
     val pendingDraft get() = pending?.draft
     private fun saveRecovery() = persist(AvailabilityRecovery(snapshot, pending))
 
+    /** After leaving the poll: its answers are gone, so the saved state and retry go too. */
+    fun discard() {
+        snapshot = null
+        pending = null
+        saveRecovery()
+    }
+
     fun acceptLoaded(value: AvailabilitySnapshot) {
         snapshot = value
         pending = null
@@ -68,7 +75,9 @@ class AvailabilitySaveSession(
     ): AvailabilitySnapshot? {
         val value = load()
         if (!isCurrent()) return null
-        if (pending == null) acceptLoaded(value) // A restored retry retains its original expected version.
+        // A restored retry retains its original expected version, unless it belongs to an earlier
+        // membership that was left: its answers were removed and it can never be saved.
+        if (pending == null || snapshot?.participantId != value.participantId) acceptLoaded(value)
         return snapshot
     }
 

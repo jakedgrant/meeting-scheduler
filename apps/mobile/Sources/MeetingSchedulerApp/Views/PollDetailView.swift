@@ -27,6 +27,7 @@ private struct PollDetailScreen: View {
     @State private var showParticipants = false
     @State private var showShareCode = false
     @State private var showEditPoll = false
+    @Environment(\.dismiss) private var dismiss
 
     init(model: PollDetailModel) {
         _model = State(initialValue: model)
@@ -91,6 +92,12 @@ private struct PollDetailScreen: View {
         // nothing here needs to watch the account.
         .task { await model.load() }
         .onDisappear { model.suspend() }
+        // A poll the account left and does not own is no longer in its list, so close the screen.
+        .onChange(of: model.hasLeftPoll) { _, hasLeft in
+            guard hasLeft else { return }
+            showParticipants = false
+            dismiss()
+        }
         .alert("Close Poll", isPresented: $showClosePollAlert) {
             Button("Cancel", role: .cancel) { }
             Button("Close Poll", role: .destructive) {
@@ -120,7 +127,13 @@ private struct PollDetailScreen: View {
         }
         .sheet(isPresented: $showParticipants) {
             // Built inside this body, so the sheet follows the model as participants join.
-            ParticipantsSheet(participants: model.participants, isCurrentUser: model.isCurrentUser)
+            ParticipantsSheet(
+                participants: model.participants,
+                isCurrentUser: model.isCurrentUser,
+                leave: model.offersLeave
+                    ? .init(isEnabled: model.canLeave, isLeaving: model.isLeaving, error: model.leaveError, perform: { model.leave() })
+                    : nil
+            )
         }
         .sheet(isPresented: $showEditPoll) {
             if let poll, model.isCreator, model.displaysCurrentAccount {

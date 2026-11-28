@@ -97,8 +97,8 @@ public final class PollService: PollServiceProtocol {
         try? persistence.invalidatePollDetail(pollId)
     }
 
-    func acceptUpdatedPoll(_ poll: Poll) {
-        // A list read started before a mutation cannot restore the old row.
+    /// A list read started before a mutation cannot restore the old rows.
+    private func fenceListReads() {
         listGeneration &+= 1
         if isLoading && listTotalCount == nil {
             retryLoadsMore = false
@@ -106,6 +106,10 @@ public final class PollService: PollServiceProtocol {
         }
         isLoading = false
         isLoadingMore = false
+    }
+
+    func acceptUpdatedPoll(_ poll: Poll) {
+        fenceListReads()
         invalidateDetail(poll.id)
         try? persistence.savePolls([poll])
         myPolls = myPolls.map { $0.id == poll.id ? poll : $0 }
@@ -360,13 +364,7 @@ public final class PollService: PollServiceProtocol {
                     result.timeOptions.allSatisfy({ $0.pollId == result.poll.id })
                 else { throw PollCreationError.transport }
                 // Invalidate older reads so an empty/pre-creation list cannot erase the returned result.
-                listGeneration &+= 1
-                if isLoading && listTotalCount == nil {
-                    retryLoadsMore = false
-                    listLoadError = String(localized: "Refresh to load your poll history.")
-                }
-                isLoading = false
-                isLoadingMore = false
+                fenceListReads()
                 if let total = listTotalCount, !myPolls.contains(where: { $0.id == result.poll.id }) { listTotalCount = total + 1 }
                 invalidateDetail(result.poll.id)
                 try? persistence.saveListedPolls([result.poll])
@@ -551,6 +549,50 @@ public final class PollService: PollServiceProtocol {
         }
     }
 
+    /// Removes the account's membership with its answers and comment. Only open polls can be
+    /// left; leaving one already left succeeds, so an unconfirmed leave can be retried. Naming
+    /// the membership keeps a stale screen from removing a newer one.
+    public func leavePoll(pollId: UUID, participantId: UUID) async throws {
+        let credentials = AccountRequestContext.credentials ?? requestCredentials()
+        return try await AccountRequestContext.$credentials.withValue(credentials) {
+            let generation = beginRequest()
+            struct LeaveResult: Decodable { let left: Bool }
+            do {
+                let _: LeaveResult = try await supabase
+                    .rpc("leave_poll", params: [
+                        "poll_uuid": AnyJSON.string(pollId.uuidString), "participant_uuid": .string(participantId.uuidString),
+                    ])
+                    .execute().value
+                guard isCurrent(generation), !Task.isCancelled else { throw CancellationError() }
+                forgetMembership(of: pollId)
+            } catch {
+                guard isCurrent(generation), !Task.isCancelled else { throw CancellationError() }
+                // A leave whose reply was lost may still have committed.
+                invalidateDetail(pollId)
+                if let error = error as? PostgrestError, error.code == "42501" {
+                    if error.message == "Poll is not accepting changes" { throw PollError.cannotLeaveClosedPoll }
+                    // The membership on screen was replaced elsewhere; retrying with it can never succeed.
+                    if error.message == "Poll access denied" { throw PollError.membershipChanged }
+                }
+                throw error
+            }
+        }
+    }
+
+    /// A poll the account does not own leaves its list once it is no longer a member.
+    private func forgetMembership(of pollId: UUID) {
+        invalidateDetail(pollId)
+        let poll = myPolls.first { $0.id == pollId } ?? (try? persistence.fetchPoll(id: pollId))
+        guard poll?.creatorId != accountId else { return }
+        fenceListReads()
+        try? persistence.deletePoll(id: pollId)
+        if myPolls.contains(where: { $0.id == pollId }) { listTotalCount = listTotalCount.map { max($0 - 1, 0) } }
+        myPolls.removeAll { $0.id == pollId }
+        joinedPolls.removeAll { $0.id == pollId }
+        pollParticipantCounts[pollId] = nil
+        pollTimeRanges[pollId] = nil
+    }
+
     // MARK: - Availability Responses
 
     public func loadResponses(participantIds: [UUID]) async -> [AvailabilityResponse] {
@@ -587,12 +629,16 @@ public enum PollError: Error, LocalizedError {
     case pollNotFound
     case capacityReached
     case notAcceptingParticipants
+    case cannotLeaveClosedPoll
+    case membershipChanged
     public var errorDescription: String? {
         switch self {
         case .notAuthenticated: String(localized: "Sign in to continue.")
         case .pollNotFound: String(localized: "This poll could not be found. Reload your polls and try again.")
         case .capacityReached: String(localized: "This poll has reached its participant limit. Ask the organizer for help.")
         case .notAcceptingParticipants: String(localized: "This poll is closed and cannot accept new participants.")
+        case .cannotLeaveClosedPoll: String(localized: "This poll is closed, so you can no longer leave it.")
+        case .membershipChanged: String(localized: "Your membership in this poll changed on another device. Reload the poll to see it.")
         }
     }
 }

@@ -23,6 +23,8 @@ An **open poll** has status `active` and a `closes_at` that is unset or in the f
 | Guest name/comment edit (`update_guest_participant`) | With capability, open poll | With capability, open poll | With capability | With capability | Own row, open poll |
 | Delete a participant row | Denied | Denied | Denied | Denied | Denied |
 
+Participants leave open polls through `leave_poll`, which deletes their own row; see [leaving a poll](leave-poll.md). Direct deletes stay denied.
+
 Readable rows have the existing row shape, because the public row no longer contains secrets: `anonymous_email` is always `NULL` and `access_token` always equals `id`. Existing `select('*')` reads and nested embeds keep working for owners and members. For everyone else they return an empty list, not an error.
 
 `availability_responses` read access is unchanged by F03: active-poll response rows (participant UUIDs and statuses, without names) remain readable to non-members until the F06 response-policy work restricts them.

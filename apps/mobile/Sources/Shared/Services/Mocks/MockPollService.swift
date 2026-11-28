@@ -14,6 +14,7 @@ public final class MockPollService: PollServiceProtocol {
     public var pollDetailErrors: [UUID: String] = [:]
     public var pollsRequiringMembership: Set<UUID> = []
     public var joiner: (@MainActor (UUID) async throws -> PollParticipant)?
+    public var leaver: (@MainActor (UUID) async throws -> Void)?
     public func loadMorePolls() async {}
     public func retryPollLoad() async {}
     public var isLoading: Bool
@@ -246,6 +247,10 @@ public final class MockPollService: PollServiceProtocol {
     public func joinPoll(pollId: UUID, anonymousName: String?) async throws -> PollParticipant {
         if let joiner { return try await joiner(pollId) }
         return PollParticipant(pollId: pollId, anonymousName: anonymousName ?? "You")
+    }
+
+    public func leavePoll(pollId: UUID, participantId: UUID) async throws {
+        if let leaver { return try await leaver(pollId) }
     }
 
     public func loadResponses(participantIds: [UUID]) async -> [AvailabilityResponse] {

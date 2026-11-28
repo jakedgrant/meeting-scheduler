@@ -699,4 +699,144 @@ final class PollDetailModelTests: XCTestCase {
         await fixture.model.addFinalTimeToCalendar()?.value
         XCTAssertEqual(fixture.model.calendarAdd, .finished(.added))
     }
+
+    // MARK: - Leaving
+
+    func testMemberLeavesAnOpenPollAndItsAnswersAndDraftAreGone() async {
+        let fixture = fixture()
+        var left: [UUID] = []
+        fixture.polls.leaver = { left.append($0) }
+        await fixture.model.load()
+        XCTAssertTrue(fixture.model.offersLeave)
+        fixture.model.setResponse(.available, for: fixture.options[0].id)
+        fixture.model.updateComment("Unsent draft")
+
+        await fixture.model.leave()?.value
+
+        XCTAssertEqual(left, [fixture.poll.id])
+        XCTAssertTrue(fixture.model.hasLeftPoll)
+        XCTAssertNil(fixture.model.myParticipant)
+        XCTAssertFalse(fixture.model.participants.contains { $0.id == fixture.participant.id })
+        XCTAssertFalse(fixture.model.responses.contains { $0.participantId == fixture.participant.id })
+        XCTAssertTrue(fixture.model.editor.responses.isEmpty)
+        XCTAssertEqual(fixture.model.editor.comment, "")
+        XCTAssertFalse(fixture.model.offersLeave)
+        XCTAssertFalse(fixture.model.isChangingPoll)
+
+        // A later visit must not restore the discarded draft.
+        fixture.model.suspend()
+        let reopened = PollDetailModel(pollId: fixture.poll.id, auth: fixture.auth, polls: fixture.polls,
+                                       calendar: fixture.calendar, clock: .fixed(now))
+        await reopened.load()
+        XCTAssertNil(reopened.editor.responses[fixture.options[0].id])
+        XCTAssertEqual(reopened.editor.comment, "")
+    }
+
+    func testOwnerLeavesAsAParticipantAndKeepsThePoll() async {
+        let fixture = fixture(creatorId: account)
+        fixture.polls.leaver = { _ in }
+        await fixture.model.load()
+        await fixture.model.leave()?.value
+        XCTAssertFalse(fixture.model.hasLeftPoll)
+        XCTAssertEqual(fixture.model.poll?.id, fixture.poll.id)
+        XCTAssertNil(fixture.model.myParticipant)
+        XCTAssertTrue(fixture.model.isCreator)
+    }
+
+    func testClosedAndPastDuePollsCannotBeLeft() async {
+        for fixture in [fixture(status: .closed), fixture(closesAt: now.addingTimeInterval(-60)),
+                        fixture(status: .closed, finalized: true)] {
+            fixture.polls.leaver = { _ in XCTFail("A closed poll must not be left") }
+            await fixture.model.load()
+            XCTAssertNotNil(fixture.model.myParticipant)
+            XCTAssertFalse(fixture.model.offersLeave)
+            XCTAssertNil(fixture.model.leave())
+        }
+    }
+
+    func testRejectedLeaveKeepsTheMembershipAndExplainsWhy() async {
+        let fixture = fixture()
+        fixture.polls.leaver = { _ in throw PollError.cannotLeaveClosedPoll }
+        await fixture.model.load()
+        await fixture.model.leave()?.value
+        XCTAssertEqual(fixture.model.leaveError, PollError.cannotLeaveClosedPoll.errorDescription)
+        XCTAssertNil(fixture.model.actionError, "A leave failure must not read as another command's failure")
+        XCTAssertEqual(fixture.model.myParticipant?.id, fixture.participant.id)
+        XCTAssertFalse(fixture.model.hasLeftPoll)
+        XCTAssertFalse(fixture.model.isChangingPoll)
+
+        fixture.polls.leaver = { _ in throw URLError(.notConnectedToInternet) }
+        await fixture.model.leave()?.value
+        XCTAssertEqual(fixture.model.leaveError, "Leaving could not be confirmed. Tap Leave Poll to try again.")
+        XCTAssertTrue(fixture.model.canLeave)
+
+        fixture.polls.leaver = { _ in }
+        await fixture.model.leave()?.value
+        XCTAssertNil(fixture.model.leaveError)
+    }
+
+    func testASecondTapWhileLeavingSendsNothingAndALateResultIsDropped() async {
+        let fixture = fixture()
+        var release: CheckedContinuation<Void, Error>?
+        let started = expectation(description: "Leave dispatched")
+        fixture.polls.leaver = { _ in try await withCheckedThrowingContinuation { release = $0; started.fulfill() } }
+        await fixture.model.load()
+        let leaving = fixture.model.leave()
+        await fulfillment(of: [started], timeout: 5)
+        XCTAssertNil(fixture.model.leave(), "A second tap must not dispatch another leave")
+        XCTAssertNil(fixture.model.save())
+        XCTAssertTrue(fixture.model.isLeaving)
+        fixture.model.suspend()
+        XCTAssertFalse(fixture.model.isLeaving)
+        release?.resume()
+        await leaving?.value
+        XCTAssertFalse(fixture.model.hasLeftPoll)
+    }
+
+    func testALeaveThatCommitsAfterTheScreenClosesStillForgetsTheDraft() async {
+        let fixture = fixture()
+        var release: CheckedContinuation<Void, Error>?
+        let started = expectation(description: "Leave dispatched")
+        fixture.polls.leaver = { _ in try await withCheckedThrowingContinuation { release = $0; started.fulfill() } }
+        await fixture.model.load()
+        fixture.model.setResponse(.available, for: fixture.options[0].id)
+        fixture.model.updateComment("Unsent draft")
+        let leaving = fixture.model.leave()
+        await fulfillment(of: [started], timeout: 5)
+        fixture.model.suspend()
+        release?.resume()
+        await leaving?.value
+
+        let reopened = PollDetailModel(pollId: fixture.poll.id, auth: fixture.auth, polls: fixture.polls,
+                                       calendar: fixture.calendar, clock: .fixed(now))
+        await reopened.load()
+        XCTAssertNil(reopened.editor.responses[fixture.options[0].id])
+        XCTAssertEqual(reopened.editor.comment, "")
+    }
+
+    func testARetryLeftFromAnEarlierMembershipDoesNotAttachToTheRejoinedOne() async {
+        let fixture = fixture()
+        await fixture.model.load()
+        fixture.model.setResponse(.available, for: fixture.options[0].id)
+        fixture.polls.availabilitySaver = { _ in throw URLError(.networkConnectionLost) }
+        await fixture.model.save()?.value
+        fixture.model.suspend()
+
+        // The membership ended elsewhere (for example a leave whose reply was lost), then the
+        // account rejoined with a new participant row.
+        let rejoined = PollParticipant(pollId: fixture.poll.id, userId: account)
+        fixture.polls.detailLoader = { _ in
+            PollDetail(poll: fixture.poll, timeOptions: fixture.options, participants: [rejoined], responses: [])
+        }
+        fixture.polls.availabilityLoader = { pollId, participantId, _ in
+            AvailabilitySnapshot(participantId: participantId, pollId: pollId, version: 1, comment: nil, responses: [], submittedAt: nil)
+        }
+        let reopened = PollDetailModel(pollId: fixture.poll.id, auth: fixture.auth, polls: fixture.polls,
+                                       calendar: fixture.calendar, clock: .fixed(now))
+        await reopened.load()
+        XCTAssertEqual(reopened.myParticipant?.id, rejoined.id)
+        XCTAssertEqual(reopened.editor.saved?.participantId, rejoined.id)
+        XCTAssertNil(reopened.editor.responses[fixture.options[0].id])
+        XCTAssertTrue(reopened.editor.isSaved)
+    }
 }

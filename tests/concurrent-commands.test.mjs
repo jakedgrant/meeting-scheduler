@@ -158,6 +158,43 @@ test('real PostgreSQL command ordering with independent sessions', { timeout: 90
         [guest ? f.guest.participant.id : f.participant]))[0].n, 0);
     });
   }
+  const leave = (client, f, guest = false) => query(client, 'SELECT public.leave_poll($1,$2,$3) AS result',
+    [f.poll, guest ? f.guest.participant.id : null, guest ? f.guest.guest_token : null]);
+  const remaining = async (f, guest) => {
+    const id = guest ? f.guest.participant.id : f.participant;
+    const [row] = await query(admin, `SELECT
+      (SELECT count(*)::int FROM public.poll_participants WHERE id=$1) AS participants,
+      (SELECT count(*)::int FROM public.availability_responses WHERE participant_id=$1) AS responses`, [id]);
+    return row;
+  };
+  for (const guest of [false, true]) {
+    const who = guest ? 'guest' : 'member';
+    const asLeaver = client => role(client, guest ? 'anon' : 'authenticated', guest ? '' : member);
+    await t.test(`${who} leave commits before waiting close`, async () => {
+      const f = await fixture();
+      await asLeaver(first); await role(second, 'authenticated', owner);
+      await race(() => leave(first, f, guest), () => second.query("UPDATE public.polls SET status='closed' WHERE id=$1", [f.poll]));
+      assert.deepEqual(await remaining(f, guest), { participants: 0, responses: 0 });
+    });
+    await t.test(`close commits before waiting ${who} leave: membership kept`, async () => {
+      const f = await fixture();
+      await role(first, 'authenticated', owner); await asLeaver(second);
+      await race(() => first.query("UPDATE public.polls SET status='closed' WHERE id=$1", [f.poll]), () => leave(second, f, guest), '42501');
+      assert.deepEqual(await remaining(f, guest), { participants: 1, responses: 0 });
+    });
+    await t.test(`${who} leave commits before waiting save: answers not restored`, async () => {
+      const f = await fixture();
+      await asLeaver(first); await asLeaver(second);
+      await race(() => leave(first, f, guest), () => save(second, f, guest), '42501');
+      assert.deepEqual(await remaining(f, guest), { participants: 0, responses: 0 });
+    });
+    await t.test(`${who} save commits before waiting leave: saved answers removed`, async () => {
+      const f = await fixture();
+      await asLeaver(first); await asLeaver(second);
+      await race(() => save(first, f, guest), () => leave(second, f, guest));
+      assert.deepEqual(await remaining(f, guest), { participants: 0, responses: 0 });
+    });
+  }
   await t.test('a calendar check waits for a concurrent admission and cannot exceed the in-flight limit', async () => {
     const admit = client => query(client, 'SELECT public.calendar_admin($1,$2) AS result', ['admit_check', owner]);
     await role(first, 'service_role'); await role(second, 'service_role');
