@@ -1,9 +1,13 @@
 <script lang="ts">
 	import type { PollParticipant } from '../supabase';
 
-	let { participants, currentParticipantId }: {
+	// `onLeave` is passed only while the viewer belongs to a poll that can still be left.
+	let { participants, currentParticipantId, onLeave, leaving = false, leaveError = '' }: {
 		participants: PollParticipant[];
 		currentParticipantId?: string;
+		onLeave?: () => void;
+		leaving?: boolean;
+		leaveError?: string;
 	} = $props();
 	const submittedCount = $derived(participants.filter(participant => participant.submitted_at != null).length);
 </script>
@@ -40,6 +44,17 @@
 				</li>
 			{/each}
 		</ul>
+	{/if}
+	{#if onLeave}
+		<div class="leave-section">
+			<button type="button" class="leave-button" onclick={onLeave} disabled={leaving}>
+				{leaving ? 'Leaving...' : 'Leave Poll'}
+			</button>
+			<p class="leave-hint">Leaving removes your availability and comment.</p>
+		</div>
+	{/if}
+	{#if leaveError}
+		<p class="leave-error" role="alert">{leaveError}</p>
 	{/if}
 </div>
 
@@ -97,6 +112,48 @@
 		padding: 0.125rem 0.375rem;
 		border-radius: 4px;
 		font-size: 0.75rem;
+	}
+
+	.leave-section {
+		margin-top: 1rem;
+		padding-top: 1rem;
+		border-top: 1px solid #eee;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.5rem 0.75rem;
+	}
+
+	.leave-button {
+		padding: 0.5rem 1rem;
+		border: 1px solid #c00;
+		border-radius: 6px;
+		background: white;
+		color: #c00;
+		font-size: 0.875rem;
+		cursor: pointer;
+	}
+
+	.leave-button:hover:not(:disabled) {
+		background: #c00;
+		color: white;
+	}
+
+	.leave-button:disabled {
+		opacity: 0.6;
+		cursor: not-allowed;
+	}
+
+	.leave-hint {
+		margin: 0;
+		color: #666;
+		font-size: 0.8125rem;
+	}
+
+	.leave-error {
+		margin: 0.75rem 0 0;
+		color: #c00;
+		font-size: 0.875rem;
 	}
 
 	.no-participants {

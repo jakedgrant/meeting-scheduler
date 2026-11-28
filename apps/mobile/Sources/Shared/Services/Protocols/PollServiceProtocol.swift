@@ -60,6 +60,8 @@ public protocol PollServiceProtocol: AnyObject, Observable, Sendable {
 
     func loadParticipants(pollId: UUID) async -> [PollParticipant]
     func joinPoll(pollId: UUID, anonymousName: String?) async throws -> PollParticipant
+    /// Removes the account's membership, answers and comment from an open poll.
+    func leavePoll(pollId: UUID, participantId: UUID) async throws
 
     // MARK: - Availability Responses
 

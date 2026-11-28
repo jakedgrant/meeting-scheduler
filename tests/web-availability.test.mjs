@@ -594,3 +594,147 @@ test('the owner sees Edit Poll in the header while members and guests do not', a
   actual.user.set(null); actual.currentPoll.set(poll);
   assert.doesNotMatch(actual.render(actual.Page).body, />Edit Poll</);
 });
+
+test('member leave names the membership and accepts a repeated leave', async t => {
+  const { actual, state } = await fixture(t, { member: true });
+  await actual.loadPoll(pollId);
+  state.handler = name => name === 'leave_poll' ? { data: { left: true } } : undefined;
+  await actual.leavePoll(pollId, participantId);
+  state.handler = name => name === 'leave_poll' ? { data: { left: false } } : undefined;
+  await actual.leavePoll(pollId, participantId);
+  const sent = { poll_uuid: pollId, participant_uuid: participantId };
+  assert.deepEqual(state.calls.filter(call => call.name === 'leave_poll').map(call => call.args), [sent, sent]);
+});
+
+test('a left joined poll leaves the list at once, and an older list read cannot restore it', async t => {
+  const { actual, state } = await fixture(t, { member: true });
+  const joined = { ...poll, creator_id: '99999999-9999-4999-8999-999999999999' };
+  const summary = { participant_count: 2, time_option_count: 1, earliest_start: null, latest_start: null };
+  const page = role => ({ items: role === 'member' ? [{ poll: joined, role, ...summary }] : [], has_more: false, next_cursor: null, total_count: role === 'member' ? 1 : 0 });
+  const held = [];
+  let hold = false;
+  state.handler = (name, args) => {
+    if (name === 'leave_poll') return { data: { left: true } };
+    if (name !== 'list_poll_summaries') return undefined;
+    const reply = { data: page(args.role_filter) };
+    return hold ? new Promise(resolve => held.push(() => resolve(reply))) : reply;
+  };
+  await actual.loadParticipatedPolls();
+  assert.deepEqual(actual.get(actual.joinedPolls).map(row => row.id), [pollId]);
+  hold = true;
+  const older = actual.loadParticipatedPolls();
+  while (held.length < 2) await new Promise(resolve => setImmediate(resolve));
+  await actual.leavePoll(pollId, participantId);
+  assert.deepEqual(actual.get(actual.joinedPolls), []);
+  assert.deepEqual(actual.get(actual.polls), []);
+  assert.equal(actual.get(actual.pollSummaries)[pollId], undefined);
+  assert.equal(actual.get(actual.pollListSections).member.total, 0);
+  held.forEach(release => release());
+  await older;
+  assert.deepEqual(actual.get(actual.joinedPolls), []);
+});
+
+test('leave failures are explained, and an unconfirmed result is refused', async t => {
+  const { actual, state } = await fixture(t, { member: true });
+  for (const [result, message] of [
+    [{ error: { code: '42501', message: 'Poll is not accepting changes' } }, /closed, so you can no longer leave/],
+    [{ error: { code: 'PGRST202', message: 'missing' } }, /temporarily unavailable/],
+    [{ error: { code: '42501', message: 'Poll access denied' } }, /changed on another device\. Reload the poll/],
+    [{ error: { code: '08000', message: 'network' } }, /could not confirm that you left/],
+    [{ data: { removed: true } }, /could not confirm that you left/]
+  ]) {
+    state.handler = name => name === 'leave_poll' ? result : undefined;
+    await assert.rejects(actual.leavePoll(pollId, participantId), message);
+  }
+});
+
+test('guest leave sends its capability, then discards it with a left notice', async t => {
+  const { actual, state, disk } = await fixture(t);
+  await actual.joinPoll(pollId, 'Guest');
+  const capability = actual.get(actual.currentGuest);
+  await actual.loadPoll(pollId);
+  state.handler = name => name === 'leave_poll' ? { data: { left: true } } : undefined;
+  await actual.leavePoll(pollId, participantId);
+  assert.deepEqual(state.calls.find(call => call.name === 'leave_poll').args,
+    { poll_uuid: pollId, participant_uuid: participantId, guest_token: capability.token });
+  assert.equal(actual.get(actual.currentGuest), null);
+  assert.match(actual.get(actual.guestNotice), /You left this poll/);
+  assert.equal([...disk.values.keys()].some(key => key.startsWith('meeting-scheduler:guest')), false);
+  // The next join must mint a new capability: the old one was deleted with the row.
+  await actual.joinPoll(pollId, 'Guest again');
+  assert.notEqual(state.calls.filter(call => call.name === 'join_poll_as_guest').at(-1).args.guest_token, capability.token);
+});
+
+test('a guest leave retried after its capability was deleted completes without an error', async t => {
+  const { actual, state, disk } = await fixture(t);
+  await actual.joinPoll(pollId, 'Guest');
+  await actual.loadPoll(pollId);
+  state.handler = name => name === 'leave_poll' ? { error: { code: '42501', message: 'Guest access denied' } } : undefined;
+  await actual.leavePoll(pollId, participantId);
+  assert.equal(actual.get(actual.currentGuest), null);
+  assert.equal([...disk.values.keys()].some(key => key.startsWith('meeting-scheduler:guest:')), false);
+  await assert.rejects(actual.leavePoll(pollId, participantId), error => error.message === 'Guest access denied');
+  assert.equal(state.calls.filter(call => call.name === 'leave_poll').length, 1);
+});
+
+test('a guest who cannot leave a closed poll keeps the capability', async t => {
+  const { actual, state } = await fixture(t);
+  await actual.joinPoll(pollId, 'Guest');
+  const capability = actual.get(actual.currentGuest);
+  state.handler = name => name === 'leave_poll' ? { error: { code: '42501', message: 'Poll is not accepting changes' } } : undefined;
+  await assert.rejects(actual.leavePoll(pollId, participantId), /closed/);
+  assert.deepEqual(actual.get(actual.currentGuest), capability);
+});
+
+test('a guest draft captured before leaving is forgotten even after the editor changes owner', async t => {
+  const { actual } = await fixture(t);
+  await actual.joinPoll(pollId, 'Guest');
+  await actual.loadPoll(pollId);
+  const commands = { save: actual.saveAvailability, load: actual.loadAvailability };
+  const owner = `guest:${participantId}`;
+  const editor = actual.createAvailabilityEditor(commands);
+  editor.setOwner(owner);
+  editor.initialize(actual.get(actual.currentAvailability));
+  editor.setComment('Unsent guest draft');
+  const forgetDraft = editor.recoveryToForget();
+  // Dropping the capability resets the page's editor owner, which records the draft again.
+  editor.setOwner(null);
+  forgetDraft();
+  const reopened = actual.createAvailabilityEditor(commands);
+  reopened.setOwner(owner);
+  reopened.initialize(snapshot());
+  assert.equal(actual.get(reopened).comment, 'Saved comment');
+});
+
+test('discarding after a leave drops the draft and its recovered copy', async t => {
+  const { actual } = await fixture(t, { member: true });
+  await actual.loadPoll(pollId);
+  const commands = { save: actual.saveAvailability, load: actual.loadAvailability };
+  const editor = actual.createAvailabilityEditor(commands);
+  editor.setOwner(memberId);
+  editor.initialize(actual.get(actual.currentAvailability));
+  editor.setComment('Unsent draft');
+  editor.discard();
+  assert.equal(actual.get(editor).snapshot, null);
+  assert.equal(actual.get(editor).dirty, false);
+  const reopened = actual.createAvailabilityEditor(commands);
+  reopened.setOwner(memberId);
+  reopened.initialize(snapshot());
+  assert.equal(actual.get(reopened).comment, 'Saved comment');
+});
+
+test('the participants section offers Leave Poll only to participants of an open poll', async t => {
+  const { actual, state, primePage } = await fixture(t, { member: true });
+  primePage(actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability }));
+  assert.match(actual.render(actual.Page).body, />Leave Poll</);
+  actual.currentPoll.set({ ...poll, status: 'closed' });
+  assert.doesNotMatch(actual.render(actual.Page).body, />Leave Poll</);
+  actual.currentPoll.set({ ...poll, closes_at: '2020-01-01T00:00:00Z' });
+  assert.doesNotMatch(actual.render(actual.Page).body, />Leave Poll</);
+  actual.user.set({ id: '99999999-9999-4999-8999-999999999999' });
+  actual.currentPoll.set(poll); actual.currentPollParticipants.set([state.participant]);
+  assert.doesNotMatch(actual.render(actual.Page).body, />Leave Poll</);
+  actual.user.set(null); actual.currentPoll.set(poll); actual.currentPollParticipants.set([state.participant]);
+  actual.currentGuest.set({ participantId, token: 'ab'.repeat(32) });
+  assert.match(actual.render(actual.Page).body, />Leave Poll</);
+});

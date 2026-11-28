@@ -229,4 +229,83 @@ final class AvailabilityCommandTransportTests: XCTestCase {
         XCTAssertNil(payload["user_id"])
     }
 
+    func testLeaveNamesTheMembershipAndRemovesAJoinedPollFromTheList() async throws {
+        let account = UUID()
+        let cache = SwiftDataPersistenceProvider(inMemory: true)
+        let joined = Poll(id: pollId, creatorId: UUID(), title: "Joined")
+        let owned = Poll(creatorId: account, title: "Owned")
+        let transport = service(replies: [(200, Data(#"{"left":true}"#.utf8))])
+        let service = PollService(persistence: cache, currentUserId: { account },
+                                  listLoader: { ([owned], [joined]) }, client: transport.supabase)
+        await service.loadMyPolls()
+        try cache.savePollDetail(PollDetail(poll: joined, timeOptions: [], participants: [], responses: []))
+        XCTAssertEqual(service.joinedPolls.map(\.id), [pollId])
+
+        try await service.leavePoll(pollId: pollId, participantId: participantId)
+
+        XCTAssertEqual(AvailabilityURLProtocol.requests.withLock { $0.last?.url?.path }, "/rest/v1/rpc/leave_poll")
+        XCTAssertEqual(try body().keys.sorted(), ["participant_uuid", "poll_uuid"])
+        XCTAssertEqual(try body()["poll_uuid"] as? String, pollId.uuidString)
+        XCTAssertEqual(try body()["participant_uuid"] as? String, participantId.uuidString)
+        XCTAssertTrue(service.joinedPolls.isEmpty)
+        XCTAssertEqual(service.myPolls.map(\.id), [owned.id])
+        XCTAssertNil(try cache.fetchPoll(id: pollId))
+        XCTAssertNil(try cache.fetchPollDetail(id: pollId))
+    }
+
+    func testAListReadStartedBeforeTheLeaveCannotRestoreThePoll() async throws {
+        let account = UUID()
+        let joined = Poll(id: pollId, creatorId: UUID(), title: "Joined")
+        let transport = service(replies: [(200, Data(#"{"left":true}"#.utf8))])
+        var calls = 0
+        var continuation: CheckedContinuation<(created: [Poll], joined: [Poll]), Error>?
+        let service = PollService(persistence: SwiftDataPersistenceProvider(inMemory: true), currentUserId: { account },
+                                  listLoader: {
+            calls += 1
+            if calls == 1 { return ([], [joined]) }
+            return try await withCheckedThrowingContinuation { continuation = $0 }
+        }, client: transport.supabase)
+        await service.loadMyPolls()
+        let pending = Task { await service.loadMyPolls() }
+        while continuation == nil { await Task.yield() }
+        try await service.leavePoll(pollId: pollId, participantId: participantId)
+        continuation?.resume(returning: ([], [joined]))
+        await pending.value
+        XCTAssertTrue(service.joinedPolls.isEmpty)
+        XCTAssertFalse(service.isLoading)
+    }
+
+    func testOwnerLeavingKeepsTheirPollListed() async throws {
+        let account = UUID()
+        let cache = SwiftDataPersistenceProvider(inMemory: true)
+        let owned = Poll(id: pollId, creatorId: account, title: "Owned")
+        let transport = service(replies: [(200, Data(#"{"left":true}"#.utf8))])
+        let service = PollService(persistence: cache, currentUserId: { account },
+                                  listLoader: { ([owned], []) }, client: transport.supabase)
+        await service.loadMyPolls()
+        try await service.leavePoll(pollId: pollId, participantId: participantId)
+        XCTAssertEqual(service.createdPolls.map(\.id), [pollId])
+        XCTAssertNotNil(try cache.fetchPoll(id: pollId))
+    }
+
+    func testLeavingAClosedPollIsExplainedAndAnUncertainLeaveInvalidatesDetail() async throws {
+        let account = UUID()
+        let cache = SwiftDataPersistenceProvider(inMemory: true)
+        let closed = Data(#"{"code":"42501","message":"Poll is not accepting changes","details":null,"hint":null}"#.utf8)
+        let service = service(replies: [(403, closed)], persistence: cache, currentUserId: { account })
+        service.accountDidChange(to: account)
+        try cache.savePollDetail(PollDetail(poll: Poll(id: pollId, creatorId: UUID(), title: "Cached"), timeOptions: [], participants: [], responses: []))
+        do { try await service.leavePoll(pollId: pollId, participantId: participantId); XCTFail("Expected rejection") }
+        catch { XCTAssertEqual((error as? PollError)?.errorDescription, PollError.cannotLeaveClosedPoll.errorDescription) }
+        XCTAssertNil(try cache.fetchPollDetail(id: pollId))
+    }
+
+    func testLeavingWithAMembershipReplacedElsewhereAsksForAReload() async throws {
+        let account = UUID()
+        let denied = Data(#"{"code":"42501","message":"Poll access denied","details":null,"hint":null}"#.utf8)
+        let service = service(replies: [(403, denied)], currentUserId: { account })
+        service.accountDidChange(to: account)
+        do { try await service.leavePoll(pollId: pollId, participantId: participantId); XCTFail("Expected rejection") }
+        catch { XCTAssertEqual((error as? PollError)?.errorDescription, PollError.membershipChanged.errorDescription) }
+    }
 }

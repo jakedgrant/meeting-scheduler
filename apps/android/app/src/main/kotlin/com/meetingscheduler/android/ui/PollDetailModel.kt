@@ -114,7 +114,14 @@ class PollDetailModel(
     var isEditingPoll by mutableStateOf(false)
         private set
     private var isClosingPoll by mutableStateOf(false)
-    val isMutatingPoll: Boolean get() = isSaving || isJoining || isSelectingFinalDate || isClosingPoll || isEditingPoll
+    var isLeaving by mutableStateOf(false)
+        private set
+    var leaveError by mutableStateOf<String?>(null)
+        private set
+    /** Set once the account leaves a poll it does not own. The poll drops out of its list, so the screen closes. */
+    var hasLeftPoll by mutableStateOf(false)
+        private set
+    val isMutatingPoll: Boolean get() = isSaving || isJoining || isSelectingFinalDate || isClosingPoll || isEditingPoll || isLeaving
     val canMutatePoll: Boolean get() = !isLoading && !isMutatingPoll && isCurrentAccount()
 
     var isSelectingFinalDate by mutableStateOf(false)
@@ -128,6 +135,15 @@ class PollDetailModel(
     val isCreator: Boolean get() = poll?.creatorId == accountId
     val canRespond: Boolean
         get() = myParticipant != null && poll?.status == PollStatus.ACTIVE && availabilityLoaded && !isLoading && !isMutatingPoll
+    /** Only a participant of an open poll, active and before its deadline, can leave it. */
+    val offersLeave: Boolean
+        get() {
+            val current = poll ?: return false
+            return myParticipant != null && current.status == PollStatus.ACTIVE && isCurrentAccount() &&
+                current.closesAt?.let(::deadlineStatus) != DeadlineStatus.PAST_DUE
+        }
+    /** Whether a leave can start now, rather than waiting for another command to finish. */
+    val canLeave: Boolean get() = offersLeave && canMutatePoll
     val canSave: Boolean
         get() = !isLoading && !isMutatingPoll && availabilityLoaded && !hasVersionConflict && commentError.isEmpty()
 
@@ -308,6 +324,45 @@ class PollDetailModel(
             }
         } finally {
             isJoining = false
+        }
+    }
+
+    /**
+     * Removes the account's membership with its answers and comment. The owner stays on the poll
+     * and can rejoin; for anyone else the poll drops out of their list and `hasLeftPoll` closes
+     * the screen.
+     */
+    suspend fun leave() {
+        if (!canLeave) return
+        val participant = myParticipant ?: return
+        val ownsPoll = isCreator
+        isLeaving = true
+        leaveError = null
+        try {
+            polls.leavePoll(pollId, participant.id)
+            if (!isCurrentAccount()) return
+            saveSession.discard()
+            hasAvailabilityDraft = false
+            participants = participants.filterNot { it.id == participant.id }
+            responses = responses.filterNot { it.participantId == participant.id }
+            myParticipant = null
+            localResponses = emptyMap()
+            localComment = ""
+            availabilityLoaded = false
+            commentError = ""
+            saveError = null
+            hasVersionConflict = false
+            conflictSnapshot = null
+            if (!ownsPoll) hasLeftPoll = true
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            if (isCurrentAccount()) {
+                leaveError = if (error is PollLeaveClosed || error is PollMembershipChanged) error.message
+                    else "Leaving could not be confirmed. Tap Leave Poll to retry safely."
+            }
+        } finally {
+            isLeaving = false
         }
     }
 

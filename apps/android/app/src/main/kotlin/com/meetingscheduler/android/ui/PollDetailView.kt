@@ -59,6 +59,9 @@ fun PollDetailView(
     // Popping back from a child screen refreshes the poll; the first resume and a rotation do not.
     RefreshOnReturn(holder)
     var showClosePollDialog by remember(model) { mutableStateOf(false) }
+    var showLeavePollDialog by remember(model) { mutableStateOf(false) }
+    // A poll the account left and does not own is no longer in its list, so close the screen.
+    LaunchedEffect(model, model.hasLeftPoll) { if (model.hasLeftPoll) onNavigateBack() }
     var finalTimeOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
     var conflictOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
 
@@ -513,6 +516,17 @@ fun PollDetailView(
                     }
                 }
 
+                if (model.offersLeave) {
+                    item {
+                        LeavePollSection(
+                            enabled = model.canLeave,
+                            isLeaving = model.isLeaving,
+                            error = model.leaveError,
+                            onLeave = { showLeavePollDialog = true },
+                        )
+                    }
+                }
+
                 // Close Poll Button
                 if (model.isCreator && poll?.status == PollStatus.ACTIVE) {
                     item {
@@ -537,6 +551,27 @@ fun PollDetailView(
     // Close Poll Dialog
     if (model.editDraft != null) {
         EditPollView(model, onSave = { holder.launch { saveDetails() } })
+    }
+
+    if (showLeavePollDialog) {
+        AlertDialog(
+            onDismissRequest = { showLeavePollDialog = false },
+            title = { Text("Leave this poll?") },
+            text = { Text("Your availability and comment will be removed. This can't be undone.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    holder.launch { leave() }
+                    showLeavePollDialog = false
+                }) {
+                    Text("Leave Poll", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLeavePollDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
     }
 
     if (showClosePollDialog) {
@@ -612,6 +647,30 @@ fun PollDetailView(
                     Text("Cancel")
                 }
             }
+        )
+    }
+}
+
+/** Ends the participants list for someone who can still leave this poll. */
+@Composable
+private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String?, onLeave: () -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(top = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        OutlinedButton(
+            onClick = onLeave,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) {
+            if (isLeaving) {
+                CircularProgressIndicator(modifier = Modifier.size(20.dp), color = MaterialTheme.colorScheme.error)
+            } else {
+                Text("Leave Poll")
+            }
+        }
+        Text(
+            error ?: "Leaving removes your availability and comment.",
+            style = MaterialTheme.typography.bodySmall,
+            color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
 }

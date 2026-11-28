@@ -65,6 +65,19 @@ public final class AvailabilityEditor {
             notes: notes, saved: saved, pending: pending, needsConflictReview: needsConflictReview)
     }
 
+    /// Forgets the stored draft of a membership that was left, even after its screen closed.
+    public static func forgetRecovery(accountId: UUID, pollId: UUID) {
+        recovery[accountId]?[pollId] = nil
+    }
+
+    /// After leaving the poll: its answers are gone, so its draft and retry identity go too.
+    public func discard() {
+        restoring = true
+        if let accountId, let pollId { Self.recovery[accountId]?[pollId] = nil }
+        reset()
+        restoring = false
+    }
+
     public func reset() {
         recoveredDraft = false
         generation &+= 1
@@ -92,6 +105,9 @@ public final class AvailabilityEditor {
 
     public func load(pollId: UUID, participantId: UUID, guestToken: String? = nil,
                      preservingDraft: Bool = false, using service: any PollServiceProtocol) async {
+        // Recovery is kept per account and poll. A draft from a membership that was left
+        // holds removed answers and can never be saved, so a rejoined membership starts clean.
+        if let earlier = saved?.participantId ?? pending?.participantId, earlier != participantId { reset() }
         // An ambiguous command must retry its original version and UUID. A read
         // here would discard that envelope after a lost successful reply.
         if recoveredDraft, pending != nil { recoveredDraft = false; return }

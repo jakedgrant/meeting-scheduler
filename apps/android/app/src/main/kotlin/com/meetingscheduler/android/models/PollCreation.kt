@@ -74,6 +74,10 @@ class PollNotAccepting : Exception("This poll is closed and cannot accept new pa
 
 class PollCapacityReached : Exception("This poll is full. Ask the organizer for help, then retry joining.")
 
+class PollLeaveClosed : Exception("This poll is closed, so you can no longer leave it.")
+
+class PollMembershipChanged : Exception("Your membership in this poll changed on another device. Reload the poll to see it.")
+
 class CreationStorageFailure : Exception("Could not save your retry. Free device storage and try again.")
 
 /** Save the exact envelope before sending. An uncertain outcome must be resolved before editing. */

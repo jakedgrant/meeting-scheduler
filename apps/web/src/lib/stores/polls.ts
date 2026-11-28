@@ -9,6 +9,8 @@ import {
   browserStorage,
   clearGuestCapability,
   isGuestAccessDenied,
+  isMissingRpc,
+  isPollClosedError,
   isValidCapability,
   newGuestToken,
   readPendingGuestToken,
@@ -25,7 +27,7 @@ import type { CreationOperation, CreationResult } from '$lib/poll-creation'
 import { IncompleteReadError, checkedPage, readAllPages, type Page } from '$lib/paged-read'
 import {
   isAvailabilityResponse, isAvailabilitySnapshot, isCreationResult, isPollDetailAsGuest, isGuestJoinResult,
-  isJoinResult, isPoll, isPollDetail, isSummaryRow, type PollDetail, type SummaryRow
+  isJoinResult, isLeaveResult, isPoll, isPollDetail, isSummaryRow, type PollDetail, type SummaryRow
 } from '$lib/rpc-results'
 
 // Poll stores
@@ -216,7 +218,7 @@ export async function loadPollByCode(code: string): Promise<PollByCode | null> {
   }
 }
 
-function dropGuestCapability(pollId: string, expectedToken: string) {
+function dropGuestCapability(pollId: string, expectedToken: string, notice = GUEST_ACCESS_LOST_MESSAGE) {
   // A late denial must never revoke a capability acquired by a later join.
   const currentToken = guestCapabilities.get(pollId)?.token ?? pendingGuestTokens.get(pollId)
   if (currentToken !== expectedToken) return
@@ -227,7 +229,7 @@ function dropGuestCapability(pollId: string, expectedToken: string) {
   if (readPendingGuestToken(storage, pollId) === expectedToken) clearPendingGuestToken(storage, pollId)
   if (requestedPollId === pollId) {
     currentGuest.set(null)
-    guestNotice.set(GUEST_ACCESS_LOST_MESSAGE)
+    guestNotice.set(notice)
   }
 }
 
@@ -563,6 +565,58 @@ export async function joinPoll(pollId: string, name?: string, email?: string): P
     }
     throw error
   }
+}
+
+const LEFT_POLL_MESSAGE = 'You left this poll. Your availability and comment were removed.'
+
+// Leaving deletes the caller's participant row with its answers and comment.
+// Members name the membership on screen, so a stale page cannot remove a newer
+// one, and can retry an unconfirmed leave: it reports left: false once done.
+// A guest's capability is deleted with its row, so a guest retry is denied and
+// the capability is discarded either way.
+export async function leavePoll(pollId: string, participantId: string): Promise<void> {
+  detailRevision++
+  const identity = identityGeneration
+  const generation = loadGeneration
+  const member = get(user)
+  const guest = member ? null : capabilityForPoll(pollId)
+  if (!member && guest?.participantId !== participantId) throw { code: '42501', message: 'Guest access denied' }
+  const { data, error } = await sessionRpc('leave_poll', guest
+    ? { poll_uuid: pollId, ...guestArgs(guest) }
+    : { poll_uuid: pollId, participant_uuid: participantId })
+  const isCurrent = () => identity === identityGeneration && generation === loadGeneration
+  if (guest && isGuestAccessDenied(error)) {
+    // Already left, or the capability was claimed or rotated: this device has no access either way.
+    if (isCurrent()) dropGuestCapability(pollId, guest.token)
+    return
+  }
+  if (isPollClosedError(error)) throw new Error('This poll is closed, so you can no longer leave it.')
+  // The membership on screen was replaced elsewhere; retrying with it can never succeed.
+  if (error?.code === '42501' && error.message === 'Poll access denied') throw new Error('Your membership in this poll changed on another device. Reload the poll to see it.')
+  if (isMissingRpc(error)) throw new Error('Leaving polls is temporarily unavailable. Please retry after the service is updated.')
+  if (error || !isLeaveResult(data)) throw new Error('We could not confirm that you left this poll. Please retry.')
+  detailRevision++
+  if (guest) {
+    if (isCurrent()) dropGuestCapability(pollId, guest.token, LEFT_POLL_MESSAGE)
+  } else if (identity === identityGeneration) {
+    forgetJoinedPoll(pollId)
+  }
+}
+
+// A list read begun before the leave cannot restore the poll. Owned polls are
+// listed as created polls, which leaving does not change. Later pages cannot
+// contain a poll an earlier page already listed.
+function forgetJoinedPoll(pollId: string) {
+  if (!get(joinedPolls).some(poll => poll.id === pollId)) return
+  listGeneration++
+  if (get(pollsLoading)) pollsLoadError.set('Refresh to load your poll history.')
+  pollsLoading.set(false)
+  joinedPolls.update(rows => rows.filter(poll => poll.id !== pollId))
+  polls.set([...get(createdPolls), ...get(joinedPolls)])
+  pollSummaries.update(({ [pollId]: _, ...rest }) => rest)
+  pollListSections.update(sections => ({
+    ...sections, member: { ...sections.member, total: Math.max(sections.member.total - 1, 0), loadingMore: false }
+  }))
 }
 
 function availabilityIdentity(pollId: string, participantId: string) {

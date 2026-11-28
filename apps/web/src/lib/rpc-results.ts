@@ -172,6 +172,13 @@ export interface GuestJoinResult extends JoinResult {
 
 export const isGuestJoinResult = object<GuestJoinResult>({ ...joinFields, guest_token: string })
 
+/** leave_poll. `left` is false when the caller was no longer a member. */
+export interface LeaveResult {
+	left: boolean
+}
+
+export const isLeaveResult = object<LeaveResult>({ left: boolean })
+
 // get_availability returns the snapshot alone; save_availability adds saved_at and replayed.
 export const isAvailabilitySnapshot = object<AvailabilitySnapshot>({
 	participant_id: string,

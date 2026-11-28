@@ -63,3 +63,15 @@ test('empty and fully submitted participant lists have accurate counts', async t
   assert.match(submitted, /1 of 1 submitted/);
   assert.doesNotMatch(submitted, /Not submitted/);
 });
+
+test('the leave control appears only with a leave action and shows progress and errors', async t => {
+  const view = await component(t);
+  const people = [participantRow({ id: 'member', anonymous_name: 'Jordan Lee' })];
+  assert.doesNotMatch(view.render({ participants: people, currentParticipantId: 'member' }), /Leave Poll/);
+  const offered = view.render({ participants: people, currentParticipantId: 'member', onLeave() {} });
+  assert.match(offered, /<button type="button" class="leave-button[^"]*"[^>]*>\s*Leave Poll/);
+  assert.match(offered, /removes your availability and comment/);
+  const leaving = view.render({ participants: people, onLeave() {}, leaving: true, leaveError: 'This poll is closed.' });
+  assert.match(leaving, /disabled[^>]*>\s*Leaving\.\.\./);
+  assert.match(leaving, /role="alert">This poll is closed\./);
+});
