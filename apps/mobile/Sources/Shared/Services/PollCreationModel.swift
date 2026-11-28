@@ -66,8 +66,6 @@ public final class PollCreationModel {
 
     // MARK: - Derived state
 
-    /// The account whose draft the form should show.
-    public var currentAccountId: UUID? { auth.currentUserId }
     public var now: Date { clock.now }
     public var calendar: Calendar { currentCalendar() }
     public var startOfToday: Date { currentCalendar().startOfDay(for: clock.now) }

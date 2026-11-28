@@ -49,9 +49,7 @@ private struct CreatePollFlow: View {
                 }
         }
         .interactiveDismissDisabled(model.isSubmitting)
-        .task(id: model.currentAccountId) {
-            model.selectCurrentAccount()
-        }
+        .task { model.selectCurrentAccount() }
         .onAppear {
             UIDatePicker.appearance().minuteInterval = 15
         }

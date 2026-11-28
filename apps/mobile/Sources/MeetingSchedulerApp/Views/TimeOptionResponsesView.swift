@@ -6,9 +6,7 @@ struct TimeOptionResponsesView: View {
     let timeOption: PollTimeOption
     let pollTimeZone: String
     @Environment(\.pollService) var pollService
-    @Environment(\.authService) private var authService
     @State private var loadError: String?
-    @State private var displayedAccountId: UUID?
     @State private var loadGeneration: UInt64 = 0
 
     @State var participants: [PollParticipant] = []
@@ -41,7 +39,7 @@ struct TimeOptionResponsesView: View {
 
     var body: some View {
         Group {
-            if isLoading || displayedAccountId != authService.currentUserId {
+            if isLoading {
                 ProgressView("Loading responses...")
             } else if let loadError {
                 ContentUnavailableView {
@@ -57,9 +55,7 @@ struct TimeOptionResponsesView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        .task(id: authService.currentUserId) {
-            await loadData()
-        }
+        .task { await loadData() }
         .onDisappear { loadGeneration &+= 1 }
     }
 
@@ -166,12 +162,10 @@ struct TimeOptionResponsesView: View {
         let generation = loadGeneration
         isLoading = true
         defer { if generation == loadGeneration { isLoading = false } }
-        let account = authService.currentUserId
-        displayedAccountId = account
         loadError = nil
         participants = []; responses = []
         let detail = await pollService.loadPollDetail(id: pollId)
-        guard generation == loadGeneration, account == authService.currentUserId, !Task.isCancelled else { return }
+        guard generation == loadGeneration, !Task.isCancelled else { return }
         if let detail {
             participants = detail.participants
             responses = detail.responses
