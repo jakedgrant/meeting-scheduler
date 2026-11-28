@@ -89,9 +89,6 @@ public final class PollDetailModel {
 
     // MARK: - Derived state
 
-    /// The account whose detail the screen should show.
-    public var currentAccountId: UUID? { auth.currentUserId }
-
     /// Whether the loaded data belongs to the signed-in account.
     public var displaysCurrentAccount: Bool {
         guard let displayed else { return false }
@@ -332,7 +329,7 @@ public final class PollDetailModel {
 
     @discardableResult
     public func updatePoll(_ draft: PollEditDraft, onSaved: @escaping @MainActor () -> Void) -> Task<Void, Never>? {
-        guard canMutatePoll, isCreator, draft.pollId == pollId, draft.creatorId == currentAccountId,
+        guard canMutatePoll, isCreator, draft.pollId == pollId, draft.creatorId == auth.currentUserId,
               draft.hasChanges else { return nil }
         editError = draft.validationError(now: clock.now)
         guard editError == nil else { return nil }

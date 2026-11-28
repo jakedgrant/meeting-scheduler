@@ -87,12 +87,9 @@ private struct PollDetailScreen: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
-        .task(id: model.currentAccountId) {
-            finalTimeOption = nil; selectedTimeOption = nil
-            showClosePollAlert = false; showSelectFinalDateAlert = false
-            showParticipants = false; showShareCode = false; showEditPoll = false
-            await model.load()
-        }
+        // `ContentView`'s `.id` discards this screen and its state when the account changes, so
+        // nothing here needs to watch the account.
+        .task { await model.load() }
         .onDisappear { model.suspend() }
         .alert("Close Poll", isPresented: $showClosePollAlert) {
             Button("Cancel", role: .cancel) { }
