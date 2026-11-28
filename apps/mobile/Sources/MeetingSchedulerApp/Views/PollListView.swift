@@ -103,7 +103,6 @@ struct PollListView: View {
                 await pollService.loadMyPolls()
             }
             .onChange(of: pendingPollLink, initial: true) { openPendingPollLink() }
-            .onChange(of: authService.sessionGeneration) { dismissJoinSheet() }
         }
     }
 

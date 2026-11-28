@@ -32,9 +32,7 @@ struct SettingsView: View {
                 signOutSection
             }
             .navigationTitle("Settings")
-            .task(id: authService.currentUserId) {
-                await calendarService.refreshGoogleCalendarConnection()
-            }
+            .task { await calendarService.refreshGoogleCalendarConnection() }
             .sheet(isPresented: $showPaywall) {
                 PaywallView()
             }

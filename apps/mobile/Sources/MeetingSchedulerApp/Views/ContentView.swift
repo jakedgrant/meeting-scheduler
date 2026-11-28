@@ -10,6 +10,10 @@ struct ContentView: View {
             if authService.isLoading {
                 loadingView
             } else if authService.isAuthenticated {
+                // `AuthService` bumps `sessionGeneration` whenever the account changes, so this
+                // replaces every signed-in screen and its state, and screens don't need to watch the
+                // account. A task that outlives its screen must check the session before writing
+                // anywhere else, as `performSessionTask` does.
                 signedInView
                     .id(authService.sessionGeneration)
             } else {

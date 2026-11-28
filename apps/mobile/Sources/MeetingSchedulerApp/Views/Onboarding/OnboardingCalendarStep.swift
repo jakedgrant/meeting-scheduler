@@ -44,7 +44,7 @@ struct OnboardingCalendarStep: View {
                     .padding(.leading, 12)
             }
         }
-        .task(id: authService.currentUserId) {
+        .task {
             calendarService.refreshAppleCalendarAccess()
             await calendarService.refreshGoogleCalendarConnection()
         }
