@@ -45,11 +45,4 @@ export function timeRangeLabel(start: string | Date, end: string | Date, zone: s
 	return `${time(from, !sharesPeriod)}–${time(to, true)}`
 }
 
-/** The answer counts as tally segments: yes, maybe, then no, without empty ones. */
-export function tallySegments(stats: Record<AvailabilityStatus, number>): { status: AvailabilityStatus; count: number }[] {
-	return (['available', 'maybe', 'unavailable'] as const)
-		.map(status => ({ status, count: stats[status] }))
-		.filter(segment => segment.count > 0)
-}
-
 export const answerLabels: Record<AvailabilityStatus, string> = { available: 'Yes', maybe: 'Maybe', unavailable: 'No' }

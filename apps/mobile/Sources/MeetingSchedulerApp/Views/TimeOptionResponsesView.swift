@@ -13,27 +13,30 @@ struct TimeOptionResponsesView: View {
     @State var responses: [AvailabilityResponse] = []
     @State var isLoading = true
 
+    /// Everyone in the poll by their answer to this option, sorted by name within each group.
     private var groupedResponses: GroupedResponses {
-        let optionResponses = responses.filter { $0.timeOptionId == timeOption.id }
+        // A participant's last response wins, as in `ResponseSummary`.
+        let answers = Dictionary(
+            responses.filter { $0.timeOptionId == timeOption.id }.map { ($0.participantId, $0) },
+            uniquingKeysWith: { _, last in last })
 
-        let items = optionResponses.compactMap { response -> ResponseItem? in
-            guard let participant = participants.first(where: { $0.id == response.participantId }) else {
-                return nil
+        let sortedItems = participants
+            .map { participant in
+                let response = answers[participant.id]
+                return ResponseItem(
+                    id: participant.id,
+                    participantName: participant.displayName,
+                    status: response?.status,
+                    note: response?.note
+                )
             }
-            return ResponseItem(
-                id: response.id,
-                participantName: participant.displayName,
-                status: response.status,
-                note: response.note
-            )
-        }
-
-        let sortedItems = items.sorted { $0.participantName < $1.participantName }
+            .sorted { $0.participantName < $1.participantName }
 
         return GroupedResponses(
             available: sortedItems.filter { $0.status == .available },
             maybe: sortedItems.filter { $0.status == .maybe },
-            unavailable: sortedItems.filter { $0.status == .unavailable }
+            unavailable: sortedItems.filter { $0.status == .unavailable },
+            noResponse: sortedItems.filter { $0.status == nil }
         )
     }
 
@@ -92,37 +95,32 @@ struct TimeOptionResponsesView: View {
     private var responseSections: some View {
         let grouped = groupedResponses
 
-        if responses.isEmpty {
+        if participants.isEmpty {
             Section {
-                Text("No responses yet for this time option")
+                Text("No participants yet")
                     .foregroundStyle(.secondary)
             }
         } else {
-            availableSection(grouped.available)
-            maybeSection(grouped.maybe)
-            unavailableSection(grouped.unavailable)
-        }
-    }
-
-    @ViewBuilder
-    private func availableSection(_ items: [ResponseItem]) -> some View {
-        if !items.isEmpty {
-            Section {
-                ForEach(items) { item in
-                    ResponseRow(item: item)
-                }
-            } header: {
-                HStack {
-                    Image(systemName: "checkmark")
-                    Text("Available (\(items.count))")
-                }
-                .foregroundStyle(.green)
+            responseSection(grouped.available, symbol: "checkmark", style: .green) {
+                Text("Available (\($0))")
+            }
+            responseSection(grouped.maybe, symbol: "questionmark", style: .orange) {
+                Text("Tentative (\($0))")
+            }
+            responseSection(grouped.unavailable, symbol: "xmark", style: .red) {
+                Text("Not Available (\($0))")
+            }
+            responseSection(grouped.noResponse, symbol: "minus", style: .secondary) {
+                Text("No Response (\($0))")
             }
         }
     }
 
+    /// One answer's group, hidden when nobody gave it. `title` receives the group's size.
     @ViewBuilder
-    private func maybeSection(_ items: [ResponseItem]) -> some View {
+    private func responseSection(
+        _ items: [ResponseItem], symbol: String, style: some ShapeStyle, title: (Int) -> Text
+    ) -> some View {
         if !items.isEmpty {
             Section {
                 ForEach(items) { item in
@@ -130,27 +128,10 @@ struct TimeOptionResponsesView: View {
                 }
             } header: {
                 HStack {
-                    Image(systemName: "questionmark")
-                    Text("Tentative (\(items.count))")
+                    Image(systemName: symbol)
+                    title(items.count)
                 }
-                .foregroundStyle(.orange)
-            }
-        }
-    }
-
-    @ViewBuilder
-    private func unavailableSection(_ items: [ResponseItem]) -> some View {
-        if !items.isEmpty {
-            Section {
-                ForEach(items) { item in
-                    ResponseRow(item: item)
-                }
-            } header: {
-                HStack {
-                    Image(systemName: "xmark")
-                    Text("Not Available (\(items.count))")
-                }
-                .foregroundStyle(.red)
+                .foregroundStyle(style)
             }
         }
     }
@@ -178,10 +159,13 @@ struct TimeOptionResponsesView: View {
 
 // MARK: - Supporting Types
 
+/// One participant's answer to the option.
 struct ResponseItem: Identifiable {
+    /// The participant's ID.
     let id: UUID
     let participantName: String
-    let status: AvailabilityStatus
+    /// `nil` when the participant left the option blank.
+    let status: AvailabilityStatus?
     let note: String?
 }
 
@@ -189,6 +173,7 @@ struct GroupedResponses {
     let available: [ResponseItem]
     let maybe: [ResponseItem]
     let unavailable: [ResponseItem]
+    let noResponse: [ResponseItem]
 }
 
 // MARK: - ResponseRow

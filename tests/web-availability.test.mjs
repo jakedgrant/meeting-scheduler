@@ -65,7 +65,7 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
   };
   const output = join(directory, 'bundle.mjs');
   await build({
-    stdin: { contents: `export * from '${lib}/stores/polls.ts'; export {createAvailabilityEditor} from '${lib}/availability-editor.ts'; export {createPollPageSession} from '${lib}/poll-page-session.ts'; export {user} from '${lib}/stores/auth.ts'; export {get} from 'svelte/store'; export {render} from 'svelte/server'; export {default as Page} from '${root}/apps/web/src/routes/polls/[id]/+page.svelte';`, resolveDir: join(root, 'apps/web') },
+    stdin: { contents: `export * from '${lib}/stores/polls.ts'; export {createAvailabilityEditor} from '${lib}/availability-editor.ts'; export {createPollPageSession} from '${lib}/poll-page-session.ts'; export {user} from '${lib}/stores/auth.ts'; export {get} from 'svelte/store'; export {render} from 'svelte/server'; export {default as Page} from '${root}/apps/web/src/routes/polls/[id]/+page.svelte'; export {default as ResponsesPage} from '${root}/apps/web/src/routes/polls/[id]/times/[timeOptionId]/+page.svelte';`, resolveDir: join(root, 'apps/web') },
     outfile: output, bundle: true, platform: 'node', format: 'esm', tsconfigRaw: {},
     plugins: [{ name: 'offline-fixture', setup(b) {
       b.onResolve({ filter: /^\$lib\// }, args => {
@@ -83,7 +83,7 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
           'stores/auth': `${prefix} export const user=writable(null);`,
           'stores/calendar': `${prefix} export const calendarEnabled=writable(false),calendarConflicts=writable(new Set()),calendarUnchecked=writable(new Set()),calendarCoverage=writable(null),calendarLoading=writable(false),calendarStatusError=writable(null); ${reference}.calendar={calendarEnabled,calendarConflicts,calendarUnchecked,calendarCoverage,calendarStatusError}; export async function checkCalendarConflicts(){}`,
           'availability-editor': `import {createAvailabilityEditor as real} from '${lib}/availability-editor.ts'; export const createAvailabilityEditor=commands=>${reference}.editor ?? real(commands);`,
-          '$app/stores': `${prefix} export const page=writable({params:{id:'${pollId}'}});`,
+          '$app/stores': `${prefix} export const page=writable({params:{id:'${pollId}',timeOptionId:'${optionId}'}});`,
           '$app/navigation': 'export function goto(){} export function beforeNavigate(){}'
         }[args.path];
         return { contents, loader: 'js', resolveDir: join(root, 'apps/web') };
@@ -372,9 +372,15 @@ test('time option rows show the answer and the tally (time option row spec)', as
   const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
   editor.initialize(snapshot());
   primePage(editor);
+  // The member said no; another participant left the option blank.
+  actual.currentPollParticipants.update(rows => [...rows,
+    { ...rows[0], id: memberId, user_id: null, anonymous_name: 'Member', comment: null, submitted_at: null },
+    { ...rows[0], id: 'blank-participant', user_id: null, anonymous_name: 'Blank', comment: null, submitted_at: null }]);
   actual.currentPollResponses.set([
     { id: 'a', participant_id: participantId, time_option_id: optionId, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' },
-    { id: 'b', participant_id: memberId, time_option_id: optionId, status: 'unavailable', note: null, updated_at: '2026-10-23T00:00:00Z' }
+    { id: 'b', participant_id: memberId, time_option_id: optionId, status: 'unavailable', note: null, updated_at: '2026-10-23T00:00:00Z' },
+    // Someone no longer in the roster is not counted.
+    { id: 'c', participant_id: 'departed-participant', time_option_id: optionId, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' }
   ]);
   let html = actual.render(actual.Page).body;
   assert.match(html, /aria-label="Your response: No response"/);
@@ -384,8 +390,44 @@ test('time option rows show the answer and the tally (time option row spec)', as
   assert.match(html, /Time options/);
   assert.match(html, /aria-label="Your response: Maybe"/);
   assert.match(html, /class="response maybe[^"]* selected[^"]*"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*class="response maybe/);
-  assert.match(html, /role="img" aria-label="1 yes, 0 maybe, 1 no"/);
-  assert.equal((html.match(/class="segment /g) ?? []).length, 2, 'Empty counts get no segment');
+  assert.match(html, /role="img" aria-label="1 yes, 0 maybe, 1 no, 1 no response"/);
+  assert.equal((html.match(/class="segment /g) ?? []).length, 3, 'Empty counts get no segment');
+  assert.match(html, /class="segment no-response[^"]*" style="flex-grow: 1;"/);
+  // Until everyone's responses load, the bar claims nothing.
+  actual.currentPollResponses.set(null);
+  html = actual.render(actual.Page).body;
+  assert.match(html, /role="img" aria-label="Loading responses"/);
+  assert.match(html, /class="segment empty/);
+  assert.doesNotMatch(html, /no response/);
+});
+
+test('the responses page lists everyone in the poll, blanks under No response', async t => {
+  const { actual, primePage } = await fixture(t, { member: true });
+  primePage(actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability }));
+  actual.currentPollParticipants.update(rows => [...rows,
+    { ...rows[0], id: memberId, user_id: null, anonymous_name: 'Member', comment: null, submitted_at: null },
+    { ...rows[0], id: 'blank-participant', user_id: null, anonymous_name: 'Blank', comment: null, submitted_at: null }]);
+  // Until everyone's responses load, nobody is listed as not responding.
+  let html = actual.render(actual.ResponsesPage).body;
+  assert.match(html, /Loading responses\.\.\./);
+  assert.doesNotMatch(html, /No Response/);
+  actual.currentPollResponses.set([
+    { id: 'a', participant_id: memberId, time_option_id: optionId, status: 'unavailable', note: 'Traveling', updated_at: '2026-10-23T00:00:00Z' }
+  ]);
+  html = actual.render(actual.ResponsesPage).body;
+  assert.match(html, /Not Available \(1\)/);
+  assert.match(html, /Traveling/);
+  assert.match(html, /No Response \(2\)/);
+  const blanks = html.slice(html.indexOf('No Response ('));
+  assert.ok(blanks.indexOf('Blank') < blanks.indexOf('Guest'), 'Blanks are listed by name');
+  assert.doesNotMatch(html, /(?<!Not )Available \(|Tentative \(/, 'Empty groups are hidden');
+  // A failed load ends in an error with a retry, not an endless spinner.
+  actual.currentPollResponses.set(null);
+  actual.currentPoll.set(null);
+  html = actual.render(actual.ResponsesPage).body;
+  assert.match(html, /role="alert"><p[^>]*>Responses could not be loaded\.<\/p>/);
+  assert.match(html, />Retry<\/button>/);
+  assert.doesNotMatch(html, /Loading responses/);
 });
 
 test('closed/expired poll hides response controls and load failure offers a retry', async t => {

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { AvailabilityStatus, PollTimeOption } from '$lib/supabase';
-	import { answerLabels, optionDateLabel, tallySegments, timeRangeLabel } from '$lib/time-option-labels';
+	import { answerLabels, optionDateLabel, timeRangeLabel } from '$lib/time-option-labels';
+	import { tallyLabel, tallySegments, type ResponseSummary } from '$lib/response-summary';
 	import { currentZone } from '$lib/date-time';
 
 	/** What the viewer's calendar says about this option. */
@@ -11,7 +12,7 @@
 		pollZone,
 		now,
 		calendarStatus,
-		stats,
+		summary,
 		showTallies,
 		canRespond,
 		disabled,
@@ -23,7 +24,8 @@
 		pollZone: string;
 		now: Date;
 		calendarStatus: CalendarStatus;
-		stats: Record<AvailabilityStatus, number>;
+		/** Null while everyone's responses are loading. */
+		summary: ResponseSummary | null;
 		showTallies: boolean;
 		canRespond: boolean;
 		disabled: boolean;
@@ -36,7 +38,7 @@
 	const viewerZone = currentZone();
 	const dateLabel = $derived(optionDateLabel(option, pollZone, now, viewerZone));
 	const timeLabel = $derived(option.is_all_day ? 'All day' : timeRangeLabel(option.start_time, option.end_time, viewerZone));
-	const segments = $derived(tallySegments(stats));
+	const segments = $derived(summary ? tallySegments(summary) : []);
 	const conflictText = 'Conflicts with an event on your Google Calendar';
 	let conflictDialog: HTMLDialogElement | undefined = $state();
 </script>
@@ -102,9 +104,9 @@
 	{/if}
 
 	{#if showTallies}
-		<div class="tally" role="img" aria-label={`${stats.available} yes, ${stats.maybe} maybe, ${stats.unavailable} no`}>
+		<div class="tally" role="img" aria-label={summary ? tallyLabel(summary) : 'Loading responses'}>
 			{#each segments as segment (segment.status)}
-				<span class="segment {segment.status}" style:flex-grow={segment.count}></span>
+				<span class="segment {segment.status ?? 'no-response'}" style:flex-grow={segment.count}></span>
 			{:else}
 				<span class="segment empty"></span>
 			{/each}
@@ -322,6 +324,8 @@
 		background: #ff3b30;
 	}
 
+	/* Blank answers share the empty track's grey. */
+	.segment.no-response,
 	.segment.empty {
 		background: #c6c6c8;
 	}

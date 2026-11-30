@@ -20,6 +20,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -675,18 +677,21 @@ private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String
     }
 }
 
+/** One answer's count; a null [status] counts participants who left the option blank. */
 @Composable
-fun ResponseCount(count: Int, status: AvailabilityStatus) {
+fun ResponseCount(count: Int, status: AvailabilityStatus?) {
     val backgroundColor = when (status) {
         AvailabilityStatus.AVAILABLE -> Color(0xFF2E7D32).copy(alpha = 0.15f)
         AvailabilityStatus.MAYBE -> Color(0xFFE65100).copy(alpha = 0.15f)
         AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828).copy(alpha = 0.15f)
+        null -> MaterialTheme.colorScheme.surfaceVariant
     }
 
     val foregroundColor = when (status) {
         AvailabilityStatus.AVAILABLE -> Color(0xFF1B5E20)
         AvailabilityStatus.MAYBE -> Color(0xFFE65100)
         AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828)
+        null -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Box(
@@ -839,12 +844,14 @@ fun FinalDateOptionRow(
             }
 
             Row(
+                modifier = Modifier.clearAndSetSemantics { contentDescription = stats.tallyLabel },
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ResponseCount(stats.available, AvailabilityStatus.AVAILABLE)
                 ResponseCount(stats.maybe, AvailabilityStatus.MAYBE)
                 ResponseCount(stats.unavailable, AvailabilityStatus.UNAVAILABLE)
+                ResponseCount(stats.noResponse, null)
 
                 Icon(Icons.Default.ChevronRight, null)
             }

@@ -6,6 +6,7 @@ import com.meetingscheduler.android.services.PollDetailCalendar
 import com.meetingscheduler.android.services.PollDetailPolls
 import com.meetingscheduler.android.ui.DeadlineStatus
 import com.meetingscheduler.android.ui.PollDetailModel
+import com.meetingscheduler.android.ui.ResponseSummary
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
@@ -165,6 +166,18 @@ class PollDetailModelTest {
         assertFalse(model.isCreator)
     }
 
+    @Test fun rankingPutsBlanksAboveConflictsAndBreaksTiesByStart() = runBlocking<Unit> {
+        val third = PollTimeOption("third", "poll", Instant.parse("2026-11-12T15:00:00Z"), Instant.parse("2026-11-12T16:00:00Z"), createdAt = stamp)
+        // The first option has a "no"; the second and third are blank for everyone.
+        val blanks = detail.copy(timeOptions = listOf(third, first, second), responses = listOf(
+            AvailabilityResponse("r1", "other", "first", AvailabilityStatus.UNAVAILABLE, createdAt = stamp, updatedAt = stamp)))
+        val polls = FakePolls({ blanks }).apply { availability = { savedSnapshot.copy(responses = emptyList()) } }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        assertEquals(listOf("second", "third", "first"), model.rankedTimeOptions.map { it.id })
+        assertEquals(ResponseSummary(available = 0, maybe = 0, unavailable = 1, noResponse = 1), model.responseSummary("first"))
+    }
+
     @Test fun cachedDetailIsVisibleBeforeRefreshAndSavedAvailabilityFinish() = runBlocking<Unit> {
         val reply = CompletableDeferred<PollDetail>()
         val availability = CompletableDeferred<AvailabilitySnapshot>()
@@ -319,8 +332,9 @@ class PollDetailModelTest {
         assertEquals("Works for me", sent?.draft?.comment)
         assertEquals(mapOf("first" to AvailabilityStatus.MAYBE, "second" to AvailabilityStatus.AVAILABLE), sent?.draft?.responses)
         assertEquals(mapOf("second" to AvailabilityStatus.AVAILABLE), model.localResponses)
-        assertEquals(2, model.responseSummary("second").available)
-        assertEquals(0, model.responseSummary("first").maybe)
+        assertEquals(ResponseSummary(available = 2, maybe = 0, unavailable = 0, noResponse = 0), model.responseSummary("second"))
+        // The member's save replaced their maybe, leaving the first option blank for both.
+        assertEquals(ResponseSummary(available = 0, maybe = 0, unavailable = 0, noResponse = 2), model.responseSummary("first"))
         assertEquals("Works for me", model.participants.first { it.id == "member" }.comment)
         assertEquals(now, model.participants.first { it.id == "member" }.submittedAt)
         assertNull(model.saveError)

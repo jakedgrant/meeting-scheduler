@@ -721,7 +721,10 @@ struct FinalDateOptionRow: View {
                 ResponseCount(count: stats.available, status: .available)
                 ResponseCount(count: stats.maybe, status: .maybe)
                 ResponseCount(count: stats.unavailable, status: .unavailable)
+                ResponseCount(count: stats.noResponse, status: nil)
             }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(stats.tallyLabel)
 
             Image(systemName: "chevron.right")
                 .foregroundStyle(.tertiary)
@@ -734,22 +737,15 @@ struct FinalDateOptionRow: View {
 
 struct ResponseCount: View {
     let count: Int
-    let status: AvailabilityStatus
+    /// The answer counted, or `nil` for participants who left the option blank.
+    let status: AvailabilityStatus?
 
     private var backgroundColor: Color {
-        switch status {
-        case .available: return .green.opacity(0.2)
-        case .maybe: return .orange.opacity(0.2)
-        case .unavailable: return .red.opacity(0.2)
-        }
+        foregroundColor.opacity(0.2)
     }
 
     private var foregroundColor: Color {
-        switch status {
-        case .available: return .green
-        case .maybe: return .orange
-        case .unavailable: return .red
-        }
+        status?.tint ?? .gray
     }
 
     var body: some View {

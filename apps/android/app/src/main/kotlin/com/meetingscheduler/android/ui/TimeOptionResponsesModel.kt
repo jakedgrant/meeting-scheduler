@@ -11,17 +11,21 @@ import com.meetingscheduler.android.models.PollTimeOption
 import com.meetingscheduler.android.services.PollResponsesPolls
 import kotlinx.coroutines.CancellationException
 
+/** One participant's answer to the option. */
 data class ResponseItem(
+    /** The participant's ID. */
     val id: String,
     val participantName: String,
-    val status: AvailabilityStatus,
+    /** Null when the participant left the option blank. */
+    val status: AvailabilityStatus?,
     val note: String?
 )
 
 data class GroupedResponses(
     val available: List<ResponseItem>,
     val maybe: List<ResponseItem>,
-    val unavailable: List<ResponseItem>
+    val unavailable: List<ResponseItem>,
+    val noResponse: List<ResponseItem>
 )
 
 /**
@@ -49,20 +53,21 @@ class TimeOptionResponsesModel(
     var loadError by mutableStateOf<String?>(null)
         private set
 
-    /** The option's responses by answer, each group sorted by participant name. */
+    /** Everyone in the poll by their answer to the option, each group sorted by participant name. */
     val grouped: GroupedResponses by derivedStateOf {
-        val items = responses
-            .filter { it.timeOptionId == timeOptionId }
-            .mapNotNull { response ->
-                participants.firstOrNull { it.id == response.participantId }?.let {
-                    ResponseItem(response.id, it.displayName, response.status, response.note)
-                }
+        // A participant's last response wins, as in ResponseSummary.of.
+        val answers = responses.filter { it.timeOptionId == timeOptionId }.associateBy { it.participantId }
+        val items = participants
+            .map { participant ->
+                val response = answers[participant.id]
+                ResponseItem(participant.id, participant.displayName, response?.status, response?.note)
             }
             .sortedBy { it.participantName }
         GroupedResponses(
             available = items.filter { it.status == AvailabilityStatus.AVAILABLE },
             maybe = items.filter { it.status == AvailabilityStatus.MAYBE },
             unavailable = items.filter { it.status == AvailabilityStatus.UNAVAILABLE },
+            noResponse = items.filter { it.status == null },
         )
     }
 

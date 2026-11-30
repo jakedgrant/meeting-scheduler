@@ -49,7 +49,8 @@ export const currentPoll = writable<Poll | null>(null)
 export const pollRequiresMembership = writable(false)
 export const currentPollTimeOptions = writable<PollTimeOption[]>([])
 export const currentPollParticipants = writable<PollParticipant[]>([])
-export const currentPollResponses = writable<AvailabilityResponse[]>([])
+/** Everyone's responses, or null until they have loaded completely. */
+export const currentPollResponses = writable<AvailabilityResponse[] | null>(null)
 export const pollsLoading = writable(false)
 // Signed-out participation in the current poll, verified by the server on each use.
 export const currentGuest = writable<GuestCapability | null>(null)
@@ -274,7 +275,7 @@ export async function loadPoll(pollId: string) {
   requestedPollId = pollId
   if (get(currentPoll)?.id !== pollId) {
     currentAvailability.set(null)
-    currentPollResponses.set([])
+    currentPollResponses.set(null)
     currentPollParticipants.set([])
   }
   availabilityLoadError.set(null)
@@ -388,10 +389,13 @@ async function readDetail(pollId: string, guest: GuestCapability | null, signal:
   return data
 }
 
+// Loads publish the roster before every response page arrives. Responses from an
+// earlier read would show newer participants as not responding, so they wait too.
 function publishDetail(detail: PollDetail) {
   currentPoll.set(detail.poll)
   currentPollTimeOptions.set(detail.time_options)
   currentPollParticipants.set(detail.participants)
+  currentPollResponses.set(null)
 }
 
 function readPollResponses(pollId: string, guest: GuestCapability | null, signal: AbortSignal) {
@@ -657,7 +661,8 @@ function applyAvailability(snapshot: AvailabilitySnapshot) {
   currentPollParticipants.update(participants => participants.map(participant =>
     participant.id === snapshot.participant_id ? { ...participant, comment: snapshot.comment, submitted_at: snapshot.submitted_at } : participant
   ))
-  currentPollResponses.update(responses => [
+  // Before everyone's responses load, one participant's answers alone would misstate the rest.
+  currentPollResponses.update(responses => responses && [
     ...responses.filter(response => response.participant_id !== snapshot.participant_id),
     ...snapshot.responses.map(response => ({
       ...response, participant_id: snapshot.participant_id, created_at: response.updated_at
@@ -725,7 +730,7 @@ export function cleanupPollRealtime() {
   pollRequiresMembership.set(false)
   currentPollTimeOptions.set([])
   currentPollParticipants.set([])
-  currentPollResponses.set([])
+  currentPollResponses.set(null)
   currentGuest.set(null)
   guestNotice.set(null)
   currentAvailability.set(null)

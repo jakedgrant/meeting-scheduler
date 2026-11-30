@@ -212,12 +212,14 @@ class RemainingScreenModelsTest {
         AvailabilityResponse(id = id, participantId = participantId, timeOptionId = optionId, status = status, createdAt = stamp, updatedAt = stamp)
     private val answered = PollDetail(
         poll, listOf(option),
-        listOf(participant("a", "Zed"), participant("b", "Amy"), participant("c", "Bo")),
+        listOf(participant("a", "Zed"), participant("b", "Amy"), participant("c", "Bo"), participant("d", "Di")),
         listOf(
             response("1", "a", AvailabilityStatus.AVAILABLE),
             response("2", "b", AvailabilityStatus.AVAILABLE),
             response("3", "c", AvailabilityStatus.MAYBE),
             response("4", "c", AvailabilityStatus.UNAVAILABLE, optionId = "other"),
+            // Someone no longer in the roster is not listed.
+            response("5", "departed", AvailabilityStatus.AVAILABLE),
         ),
     )
 
@@ -231,6 +233,8 @@ class RemainingScreenModelsTest {
         assertEquals(listOf("Amy", "Zed"), model.grouped.available.map { it.participantName })
         assertEquals(listOf("Bo"), model.grouped.maybe.map { it.participantName })
         assertTrue(model.grouped.unavailable.isEmpty())
+        // Di answered nothing, so she is listed as not responding.
+        assertEquals(listOf("Di"), model.grouped.noResponse.map { it.participantName })
         holder(store, { TimeOptionResponsesModel("poll", "first", polls) }, { load() })
         assertEquals(1, polls.loads)
     }
