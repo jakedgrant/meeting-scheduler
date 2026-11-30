@@ -21,10 +21,10 @@
 	);
 
 	const groupHeadings = [
-		{ status: 'available', icon: '✓', title: 'Available' },
-		{ status: 'maybe', icon: '?', title: 'Tentative' },
-		{ status: 'unavailable', icon: '✗', title: 'Not Available' },
-		{ status: null, icon: '–', title: 'No Response' }
+		{ outcome: 'available', icon: '✓', title: 'Available' },
+		{ outcome: 'maybe', icon: '?', title: 'Tentative' },
+		{ outcome: 'unavailable', icon: '✗', title: 'Not Available' },
+		{ outcome: 'no_response', icon: '–', title: 'No Response' }
 	] as const;
 
 	// Everyone in the poll, grouped by their answer to this option, by name within each group.
@@ -38,7 +38,7 @@
 			.map((participant) => {
 				const response = answers.get(participant.id);
 				return {
-					status: response?.status ?? null,
+					outcome: response?.status ?? ('no_response' as const),
 					participant_id: participant.id,
 					participant_name: participant.profiles?.display_name || participant.anonymous_name || 'Anonymous',
 					note: response?.note ?? null
@@ -47,7 +47,7 @@
 			.sort((a, b) => a.participant_name.localeCompare(b.participant_name));
 		return groupHeadings.map((heading) => ({
 			...heading,
-			people: people.filter((person) => person.status === heading.status)
+			people: people.filter((person) => person.outcome === heading.outcome)
 		}));
 	});
 
@@ -112,10 +112,10 @@
 			{:else if $currentPollParticipants.length === 0}
 				<div class="no-responses">No participants yet</div>
 			{:else}
-				{#each responseGroups as group (group.title)}
+				{#each responseGroups as group (group.outcome)}
 					{#if group.people.length > 0}
 						<div class="response-group">
-							<h2 class="group-header {group.status ?? 'no-response'}">
+							<h2 class="group-header {group.outcome}">
 								<span class="status-icon">{group.icon}</span>
 								{group.title} ({group.people.length})
 							</h2>
@@ -248,7 +248,7 @@
 		color: #721c24;
 	}
 
-	.group-header.no-response {
+	.group-header.no_response {
 		background: #e5e5ea;
 		color: #48484a;
 	}

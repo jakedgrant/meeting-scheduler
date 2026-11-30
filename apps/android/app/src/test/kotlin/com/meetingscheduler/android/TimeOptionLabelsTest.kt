@@ -5,6 +5,7 @@ import com.meetingscheduler.android.models.CalendarConflict
 import com.meetingscheduler.android.models.PollParticipant
 import com.meetingscheduler.android.models.PollTimeOption
 import com.meetingscheduler.android.models.TimeOptionLabels
+import com.meetingscheduler.android.ui.ResponseOutcome
 import com.meetingscheduler.android.ui.ResponseSummary
 import com.meetingscheduler.android.ui.tallyLabel
 import com.meetingscheduler.android.ui.tallySegments
@@ -58,8 +59,11 @@ class TimeOptionLabelsTest {
     }
 
     @Test fun tallySegmentsSkipEmptyCountsInOrder() {
-        assertEquals(listOf(AvailabilityStatus.AVAILABLE to 3, AvailabilityStatus.UNAVAILABLE to 1, null to 2),
-            ResponseSummary(3, 0, 1, 2).tallySegments())
+        assertEquals(listOf(
+            ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE) to 3,
+            ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) to 1,
+            ResponseOutcome.NoResponse to 2,
+        ), ResponseSummary(3, 0, 1, 2).tallySegments())
         assertTrue(ResponseSummary(0, 0, 0, 0).tallySegments().isEmpty())
     }
 

@@ -677,21 +677,25 @@ private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String
     }
 }
 
-/** One answer's count; a null [status] counts participants who left the option blank. */
+/** How many participants had one outcome for an option. */
 @Composable
-fun ResponseCount(count: Int, status: AvailabilityStatus?) {
-    val backgroundColor = when (status) {
-        AvailabilityStatus.AVAILABLE -> Color(0xFF2E7D32).copy(alpha = 0.15f)
-        AvailabilityStatus.MAYBE -> Color(0xFFE65100).copy(alpha = 0.15f)
-        AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828).copy(alpha = 0.15f)
-        null -> MaterialTheme.colorScheme.surfaceVariant
+fun ResponseCount(count: Int, outcome: ResponseOutcome) {
+    val backgroundColor = when (outcome) {
+        is ResponseOutcome.Answered -> when (outcome.status) {
+            AvailabilityStatus.AVAILABLE -> Color(0xFF2E7D32).copy(alpha = 0.15f)
+            AvailabilityStatus.MAYBE -> Color(0xFFE65100).copy(alpha = 0.15f)
+            AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828).copy(alpha = 0.15f)
+        }
+        ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.surfaceVariant
     }
 
-    val foregroundColor = when (status) {
-        AvailabilityStatus.AVAILABLE -> Color(0xFF1B5E20)
-        AvailabilityStatus.MAYBE -> Color(0xFFE65100)
-        AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828)
-        null -> MaterialTheme.colorScheme.onSurfaceVariant
+    val foregroundColor = when (outcome) {
+        is ResponseOutcome.Answered -> when (outcome.status) {
+            AvailabilityStatus.AVAILABLE -> Color(0xFF1B5E20)
+            AvailabilityStatus.MAYBE -> Color(0xFFE65100)
+            AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828)
+        }
+        ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Box(
@@ -848,10 +852,10 @@ fun FinalDateOptionRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ResponseCount(stats.available, AvailabilityStatus.AVAILABLE)
-                ResponseCount(stats.maybe, AvailabilityStatus.MAYBE)
-                ResponseCount(stats.unavailable, AvailabilityStatus.UNAVAILABLE)
-                ResponseCount(stats.noResponse, null)
+                ResponseCount(stats.available, ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE))
+                ResponseCount(stats.maybe, ResponseOutcome.Answered(AvailabilityStatus.MAYBE))
+                ResponseCount(stats.unavailable, ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE))
+                ResponseCount(stats.noResponse, ResponseOutcome.NoResponse)
 
                 Icon(Icons.Default.ChevronRight, null)
             }

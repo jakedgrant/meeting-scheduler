@@ -58,7 +58,7 @@ test('unloaded responses give no summaries, not all no-response', () => {
 
 test('tally segments keep yes, maybe, no, no-response order and skip empty counts', () => {
   assert.deepEqual(summary.tallySegments({ available: 2, maybe: 0, unavailable: 1, noResponse: 2 }),
-    [{ status: 'available', count: 2 }, { status: 'unavailable', count: 1 }, { status: null, count: 2 }]);
+    [{ outcome: 'available', count: 2 }, { outcome: 'unavailable', count: 1 }, { outcome: 'no_response', count: 2 }]);
   assert.deepEqual(summary.tallySegments({ available: 0, maybe: 0, unavailable: 0, noResponse: 0 }), []);
 });
 

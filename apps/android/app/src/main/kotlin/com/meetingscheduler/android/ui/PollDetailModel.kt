@@ -19,6 +19,13 @@ import kotlin.time.Duration.Companion.hours
 /** How near the poll's response deadline is. */
 enum class DeadlineStatus { OPEN, CLOSING_SOON, PAST_DUE }
 
+/** Where one participant stands on one time option in the results. */
+sealed interface ResponseOutcome {
+    data class Answered(val status: AvailabilityStatus) : ResponseOutcome
+    /** The participant left the option blank. */
+    data object NoResponse : ResponseOutcome
+}
+
 /** Where a poll's participants stand on one time option. */
 data class ResponseSummary(
     val available: Int,

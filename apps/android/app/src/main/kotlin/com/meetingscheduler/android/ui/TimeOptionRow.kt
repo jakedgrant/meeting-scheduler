@@ -257,9 +257,12 @@ fun ResponseTallyBar(summary: ResponseSummary) {
         if (segments.isEmpty()) {
             Box(Modifier.weight(1f).height(4.dp).background(MaterialTheme.colorScheme.outlineVariant, shape))
         } else {
-            segments.forEach { (status, count) ->
-                // Blank answers share the empty track's grey.
-                val color = status?.tint() ?: MaterialTheme.colorScheme.outlineVariant
+            segments.forEach { (outcome, count) ->
+                val color = when (outcome) {
+                    is ResponseOutcome.Answered -> outcome.status.tint()
+                    // Blank answers share the empty track's grey.
+                    ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.outlineVariant
+                }
                 Box(Modifier.weight(count.toFloat()).height(4.dp).background(color, shape))
             }
         }
@@ -301,14 +304,13 @@ fun CalendarConflictsSheet(option: PollTimeOption, events: List<CalendarConflict
     }
 }
 
-/**
- * The counts as tally segments: yes, maybe, no, then no response (a null status), without empty
- * ones.
- */
-fun ResponseSummary.tallySegments(): List<Pair<AvailabilityStatus?, Int>> =
+/** The counts as tally segments: yes, maybe, no, then no response, without empty ones. */
+fun ResponseSummary.tallySegments(): List<Pair<ResponseOutcome, Int>> =
     listOf(
-        AvailabilityStatus.AVAILABLE to available, AvailabilityStatus.MAYBE to maybe,
-        AvailabilityStatus.UNAVAILABLE to unavailable, null to noResponse
+        ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE) to available,
+        ResponseOutcome.Answered(AvailabilityStatus.MAYBE) to maybe,
+        ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) to unavailable,
+        ResponseOutcome.NoResponse to noResponse
     ).filter { it.second > 0 }
 
 /** "2 yes, 1 maybe, 0 no, 2 no response". */

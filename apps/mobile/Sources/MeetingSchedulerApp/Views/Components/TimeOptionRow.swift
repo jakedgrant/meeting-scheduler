@@ -200,10 +200,9 @@ struct ResponseTallyBar: View {
                 if segments.isEmpty {
                     RoundedRectangle(cornerRadius: 2).fill(.separator)
                 } else {
-                    ForEach(segments, id: \.status) { segment in
-                        // Blank answers share the empty track's grey.
+                    ForEach(segments, id: \.outcome) { segment in
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(segment.status.map { AnyShapeStyle($0.tint) } ?? AnyShapeStyle(.separator))
+                            .fill(segment.outcome.tint)
                             .frame(width: (proxy.size.width - gaps) * CGFloat(segment.count) / CGFloat(total))
                     }
                 }
@@ -223,6 +222,16 @@ private extension AvailabilityStatus {
         case .available: "checkmark"
         case .maybe: "questionmark"
         case .unavailable: "xmark"
+        }
+    }
+}
+
+extension ResponseOutcome {
+    /// The answer's color; no response shares the empty track's grey.
+    var tint: AnyShapeStyle {
+        switch self {
+        case .answered(let status): AnyShapeStyle(status.tint)
+        case .noResponse: AnyShapeStyle(.separator)
         }
     }
 }

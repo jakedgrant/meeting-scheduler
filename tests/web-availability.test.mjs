@@ -392,7 +392,7 @@ test('time option rows show the answer and the tally (time option row spec)', as
   assert.match(html, /class="response maybe[^"]* selected[^"]*"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*class="response maybe/);
   assert.match(html, /role="img" aria-label="1 yes, 0 maybe, 1 no, 1 no response"/);
   assert.equal((html.match(/class="segment /g) ?? []).length, 3, 'Empty counts get no segment');
-  assert.match(html, /class="segment no-response[^"]*" style="flex-grow: 1;"/);
+  assert.match(html, /class="segment no_response[^"]*" style="flex-grow: 1;"/);
   // Until everyone's responses load, the bar claims nothing.
   actual.currentPollResponses.set(null);
   html = actual.render(actual.Page).body;

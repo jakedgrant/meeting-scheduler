@@ -105,8 +105,8 @@
 
 	{#if showTallies}
 		<div class="tally" role="img" aria-label={summary ? tallyLabel(summary) : 'Loading responses'}>
-			{#each segments as segment (segment.status)}
-				<span class="segment {segment.status ?? 'no-response'}" style:flex-grow={segment.count}></span>
+			{#each segments as segment (segment.outcome)}
+				<span class="segment {segment.outcome}" style:flex-grow={segment.count}></span>
 			{:else}
 				<span class="segment empty"></span>
 			{/each}
@@ -325,7 +325,7 @@
 	}
 
 	/* Blank answers share the empty track's grey. */
-	.segment.no-response,
+	.segment.no_response,
 	.segment.empty {
 		background: #c6c6c8;
 	}

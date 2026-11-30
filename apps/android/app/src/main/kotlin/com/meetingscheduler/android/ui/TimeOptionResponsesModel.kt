@@ -16,8 +16,7 @@ data class ResponseItem(
     /** The participant's ID. */
     val id: String,
     val participantName: String,
-    /** Null when the participant left the option blank. */
-    val status: AvailabilityStatus?,
+    val outcome: ResponseOutcome,
     val note: String?
 )
 
@@ -60,14 +59,15 @@ class TimeOptionResponsesModel(
         val items = participants
             .map { participant ->
                 val response = answers[participant.id]
-                ResponseItem(participant.id, participant.displayName, response?.status, response?.note)
+                val outcome = response?.let { ResponseOutcome.Answered(it.status) } ?: ResponseOutcome.NoResponse
+                ResponseItem(participant.id, participant.displayName, outcome, response?.note)
             }
             .sortedBy { it.participantName }
         GroupedResponses(
-            available = items.filter { it.status == AvailabilityStatus.AVAILABLE },
-            maybe = items.filter { it.status == AvailabilityStatus.MAYBE },
-            unavailable = items.filter { it.status == AvailabilityStatus.UNAVAILABLE },
-            noResponse = items.filter { it.status == null },
+            available = items.filter { it.outcome == ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE) },
+            maybe = items.filter { it.outcome == ResponseOutcome.Answered(AvailabilityStatus.MAYBE) },
+            unavailable = items.filter { it.outcome == ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) },
+            noResponse = items.filter { it.outcome == ResponseOutcome.NoResponse },
         )
     }
 

@@ -1,5 +1,8 @@
 import type { AvailabilityResponse, AvailabilityStatus, PollParticipant, PollTimeOption } from './supabase'
 
+/** Where one participant stands on one time option in the results: their answer, or no response. */
+export type ResponseOutcome = AvailabilityStatus | 'no_response'
+
 /** Where the poll's participants stand on one time option. */
 export interface ResponseSummary {
 	available: number
@@ -35,14 +38,15 @@ export function responseSummaries(
 	return summaries
 }
 
-/** The counts as tally segments: yes, maybe, no, then no response (a null status), without empty ones. */
-export function tallySegments(summary: ResponseSummary): { status: AvailabilityStatus | null; count: number }[] {
-	return [
-		{ status: 'available' as const, count: summary.available },
-		{ status: 'maybe' as const, count: summary.maybe },
-		{ status: 'unavailable' as const, count: summary.unavailable },
-		{ status: null, count: summary.noResponse }
-	].filter(segment => segment.count > 0)
+/** The counts as tally segments: yes, maybe, no, then no response, without empty ones. */
+export function tallySegments(summary: ResponseSummary): { outcome: ResponseOutcome; count: number }[] {
+	const segments: { outcome: ResponseOutcome; count: number }[] = [
+		{ outcome: 'available', count: summary.available },
+		{ outcome: 'maybe', count: summary.maybe },
+		{ outcome: 'unavailable', count: summary.unavailable },
+		{ outcome: 'no_response', count: summary.noResponse }
+	]
+	return segments.filter(segment => segment.count > 0)
 }
 
 /** "2 yes, 1 maybe, 0 no, 2 no response". */

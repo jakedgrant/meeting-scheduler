@@ -718,10 +718,10 @@ struct FinalDateOptionRow: View {
             Spacer()
 
             HStack(spacing: 8) {
-                ResponseCount(count: stats.available, status: .available)
-                ResponseCount(count: stats.maybe, status: .maybe)
-                ResponseCount(count: stats.unavailable, status: .unavailable)
-                ResponseCount(count: stats.noResponse, status: nil)
+                ResponseCount(count: stats.available, outcome: .answered(.available))
+                ResponseCount(count: stats.maybe, outcome: .answered(.maybe))
+                ResponseCount(count: stats.unavailable, outcome: .answered(.unavailable))
+                ResponseCount(count: stats.noResponse, outcome: .noResponse)
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(stats.tallyLabel)
@@ -737,15 +737,17 @@ struct FinalDateOptionRow: View {
 
 struct ResponseCount: View {
     let count: Int
-    /// The answer counted, or `nil` for participants who left the option blank.
-    let status: AvailabilityStatus?
+    let outcome: ResponseOutcome
 
     private var backgroundColor: Color {
         foregroundColor.opacity(0.2)
     }
 
     private var foregroundColor: Color {
-        status?.tint ?? .gray
+        switch outcome {
+        case .answered(let status): status.tint
+        case .noResponse: .gray
+        }
     }
 
     var body: some View {

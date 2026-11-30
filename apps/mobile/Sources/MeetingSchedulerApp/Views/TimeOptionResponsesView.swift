@@ -26,17 +26,17 @@ struct TimeOptionResponsesView: View {
                 return ResponseItem(
                     id: participant.id,
                     participantName: participant.displayName,
-                    status: response?.status,
+                    outcome: response.map { ResponseOutcome.answered($0.status) } ?? .noResponse,
                     note: response?.note
                 )
             }
             .sorted { $0.participantName < $1.participantName }
 
         return GroupedResponses(
-            available: sortedItems.filter { $0.status == .available },
-            maybe: sortedItems.filter { $0.status == .maybe },
-            unavailable: sortedItems.filter { $0.status == .unavailable },
-            noResponse: sortedItems.filter { $0.status == nil }
+            available: sortedItems.filter { $0.outcome == .answered(.available) },
+            maybe: sortedItems.filter { $0.outcome == .answered(.maybe) },
+            unavailable: sortedItems.filter { $0.outcome == .answered(.unavailable) },
+            noResponse: sortedItems.filter { $0.outcome == .noResponse }
         )
     }
 
@@ -164,8 +164,7 @@ struct ResponseItem: Identifiable {
     /// The participant's ID.
     let id: UUID
     let participantName: String
-    /// `nil` when the participant left the option blank.
-    let status: AvailabilityStatus?
+    let outcome: ResponseOutcome
     let note: String?
 }
 

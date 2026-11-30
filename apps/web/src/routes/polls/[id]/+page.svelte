@@ -539,7 +539,7 @@
 									<span class="stat available" title="Available">{stats.available}</span>
 									<span class="stat maybe" title="Maybe">{stats.maybe}</span>
 									<span class="stat unavailable" title="Unavailable">{stats.unavailable}</span>
-									<span class="stat no-response" title="No response">{stats.noResponse}</span>
+									<span class="stat no_response" title="No response">{stats.noResponse}</span>
 								</div>
 							{/if}
 
@@ -940,7 +940,7 @@
 		color: #721c24;
 	}
 
-	.stat.no-response {
+	.stat.no_response {
 		background: #e5e5ea;
 		color: #48484a;
 	}

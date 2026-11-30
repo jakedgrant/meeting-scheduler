@@ -1,5 +1,12 @@
 import Foundation
 
+/// Where one participant stands on one time option in the results.
+public enum ResponseOutcome: Hashable, Sendable {
+    case answered(AvailabilityStatus)
+    /// The participant left the option blank.
+    case noResponse
+}
+
 /// Where a poll's participants stand on one time option.
 public struct ResponseSummary: Equatable, Sendable {
     public let available: Int
