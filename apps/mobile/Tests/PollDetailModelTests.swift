@@ -310,7 +310,21 @@ final class PollDetailModelTests: XCTestCase {
         XCTAssertEqual(fixture.model.rankedTimeOptions.map(\.id), [2, 1, 0].map { fixture.options[$0].id })
         XCTAssertEqual(
             fixture.model.responseSummary(for: fixture.options[1].id),
-            ResponseSummary(available: 0, maybe: 1, unavailable: 0))
+            ResponseSummary(available: 0, maybe: 1, unavailable: 0, noResponse: 1))
+    }
+
+    func testRankingPutsBlanksAboveConflictsAndBreaksTiesByStart() async {
+        let fixture = fixture()
+        let other = fixture.polls.sampleParticipants[1]
+        // Option 0 has a "no"; options 1 and 2 are blank for everyone.
+        fixture.polls.sampleResponses = [
+            AvailabilityResponse(participantId: other.id, timeOptionId: fixture.options[0].id, status: .unavailable)
+        ]
+        await fixture.model.load()
+        XCTAssertEqual(fixture.model.rankedTimeOptions.map(\.id), [1, 2, 0].map { fixture.options[$0].id })
+        XCTAssertEqual(
+            fixture.model.responseSummary(for: fixture.options[2].id),
+            ResponseSummary(available: 0, maybe: 0, unavailable: 0, noResponse: 2))
     }
 
     func testReopeningShowsCachedDetailBeforeRefreshCompletes() async {

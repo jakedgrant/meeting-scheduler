@@ -77,8 +77,14 @@ struct TimeOptionLabelTests {
     }
 
     @Test func tallySegmentsSkipEmptyCountsInOrder() {
-        let summary = ResponseSummary(available: 3, maybe: 0, unavailable: 1)
-        #expect(summary.tallySegments.map(\.status) == [.available, .unavailable])
-        #expect(ResponseSummary(available: 0, maybe: 0, unavailable: 0).tallySegments.isEmpty)
+        let summary = ResponseSummary(available: 3, maybe: 0, unavailable: 1, noResponse: 2)
+        #expect(summary.tallySegments.map(\.outcome) == [.answered(.available), .answered(.unavailable), .noResponse])
+        #expect(summary.tallySegments.map(\.count) == [3, 1, 2])
+        #expect(ResponseSummary(available: 0, maybe: 0, unavailable: 0, noResponse: 0).tallySegments.isEmpty)
+    }
+
+    @Test func tallyLabelNamesEveryCount() {
+        #expect(ResponseSummary(available: 2, maybe: 1, unavailable: 0, noResponse: 2).tallyLabel
+            == "2 yes, 1 maybe, 0 no, 2 no response")
     }
 }

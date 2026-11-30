@@ -1,15 +1,44 @@
 import Foundation
 
-/// Response counts for one time option.
+/// Where one participant stands on one time option in the results.
+public enum ResponseOutcome: Hashable, Sendable {
+    case answered(AvailabilityStatus)
+    /// The participant left the option blank.
+    case noResponse
+}
+
+/// Where a poll's participants stand on one time option.
 public struct ResponseSummary: Equatable, Sendable {
     public let available: Int
     public let maybe: Int
     public let unavailable: Int
+    /// Participants who left the option blank, including those who answered nothing.
+    public let noResponse: Int
 
-    public init(available: Int, maybe: Int, unavailable: Int) {
+    public init(available: Int, maybe: Int, unavailable: Int, noResponse: Int) {
         self.available = available
         self.maybe = maybe
         self.unavailable = unavailable
+        self.noResponse = noResponse
+    }
+
+    /// Counts `participants` for `optionId`: each falls in exactly one bucket, so the four counts
+    /// add up to the participant count. Responses from anyone not among them are ignored, and a
+    /// participant's last response wins.
+    public init(optionId: UUID, participants: [PollParticipant], responses: [AvailabilityResponse]) {
+        let roster = Set(participants.map(\.id))
+        let answers = Dictionary(
+            responses
+                .filter { $0.timeOptionId == optionId && roster.contains($0.participantId) }
+                .map { ($0.participantId, $0.status) },
+            uniquingKeysWith: { _, last in last })
+        let count = { (status: AvailabilityStatus) in answers.values.count { $0 == status } }
+        self.init(
+            available: count(.available),
+            maybe: count(.maybe),
+            unavailable: count(.unavailable),
+            noResponse: roster.count - answers.count
+        )
     }
 }
 
@@ -161,25 +190,22 @@ public final class PollDetailModel {
         return remaining < 24 * 60 * 60 ? .closingSoon : .open
     }
 
-    /// Time options with the most available, then most maybe, responses first.
+    /// Time options with the most yes, then most maybe, then fewest no first, so a blank ranks
+    /// above a conflict; ties go to the earliest start.
     public var rankedTimeOptions: [PollTimeOption] {
-        timeOptions.sorted { optionA, optionB in
-            let statsA = responseSummary(for: optionA.id)
-            let statsB = responseSummary(for: optionB.id)
-            if statsB.available != statsA.available {
-                return statsB.available < statsA.available
+        timeOptions
+            .map { (option: $0, stats: responseSummary(for: $0.id)) }
+            .sorted { a, b in
+                if a.stats.available != b.stats.available { return a.stats.available > b.stats.available }
+                if a.stats.maybe != b.stats.maybe { return a.stats.maybe > b.stats.maybe }
+                if a.stats.unavailable != b.stats.unavailable { return a.stats.unavailable < b.stats.unavailable }
+                return a.option.startTime < b.option.startTime
             }
-            return statsB.maybe < statsA.maybe
-        }
+            .map(\.option)
     }
 
     public func responseSummary(for optionId: UUID) -> ResponseSummary {
-        let optionResponses = responses.filter { $0.timeOptionId == optionId }
-        return ResponseSummary(
-            available: optionResponses.filter { $0.status == .available }.count,
-            maybe: optionResponses.filter { $0.status == .maybe }.count,
-            unavailable: optionResponses.filter { $0.status == .unavailable }.count
-        )
+        ResponseSummary(optionId: optionId, participants: participants, responses: responses)
     }
 
     public func isCurrentUser(_ participant: PollParticipant) -> Bool {

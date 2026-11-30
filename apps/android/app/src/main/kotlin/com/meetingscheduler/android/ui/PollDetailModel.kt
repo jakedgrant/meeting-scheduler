@@ -19,11 +19,41 @@ import kotlin.time.Duration.Companion.hours
 /** How near the poll's response deadline is. */
 enum class DeadlineStatus { OPEN, CLOSING_SOON, PAST_DUE }
 
+/** Where one participant stands on one time option in the results. */
+sealed interface ResponseOutcome {
+    data class Answered(val status: AvailabilityStatus) : ResponseOutcome
+    /** The participant left the option blank. */
+    data object NoResponse : ResponseOutcome
+}
+
+/** Where a poll's participants stand on one time option. */
 data class ResponseSummary(
     val available: Int,
     val maybe: Int,
-    val unavailable: Int
-)
+    val unavailable: Int,
+    /** Participants who left the option blank, including those who answered nothing. */
+    val noResponse: Int
+) {
+    companion object {
+        /**
+         * Counts [participants] for [optionId]: each falls in exactly one bucket, so the four counts
+         * add up to the participant count. Responses from anyone not among them are ignored, and a
+         * participant's last response wins.
+         */
+        fun of(optionId: String, participants: List<PollParticipant>, responses: List<AvailabilityResponse>): ResponseSummary {
+            val roster = participants.mapTo(HashSet()) { it.id }
+            val answers = responses
+                .filter { it.timeOptionId == optionId && it.participantId in roster }
+                .associate { it.participantId to it.status }
+            return ResponseSummary(
+                available = answers.values.count { it == AvailabilityStatus.AVAILABLE },
+                maybe = answers.values.count { it == AvailabilityStatus.MAYBE },
+                unavailable = answers.values.count { it == AvailabilityStatus.UNAVAILABLE },
+                noResponse = roster.size - answers.size
+            )
+        }
+    }
+}
 
 /** The finalized meeting: the poll's chosen interval and what the device calendar needs to add it. */
 data class FinalCalendarEvent(
@@ -147,16 +177,20 @@ class PollDetailModel(
     val canSave: Boolean
         get() = !isLoading && !isMutatingPoll && availabilityLoaded && !hasVersionConflict && commentError.isEmpty()
 
-    /** Time options with the most available, then most maybe, responses first. */
+    /**
+     * Time options with the most yes, then most maybe, then fewest no first, so a blank ranks above
+     * a conflict; ties go to the earliest start.
+     */
     val rankedTimeOptions: List<PollTimeOption>
-        get() = timeOptions.sortedWith { a, b ->
-            val statsA = responseSummary(a.id)
-            val statsB = responseSummary(b.id)
-            when {
-                statsB.available != statsA.available -> statsB.available.compareTo(statsA.available)
-                else -> statsB.maybe.compareTo(statsA.maybe)
-            }
-        }
+        get() = timeOptions
+            .map { it to responseSummary(it.id) }
+            .sortedWith(
+                compareByDescending<Pair<PollTimeOption, ResponseSummary>> { it.second.available }
+                    .thenByDescending { it.second.maybe }
+                    .thenBy { it.second.unavailable }
+                    .thenBy { it.first.startTime }
+            )
+            .map { it.first }
 
     /** The meeting to add to the device calendar, once the poll has a final time. */
     val finalEvent: FinalCalendarEvent?
@@ -187,14 +221,7 @@ class PollDetailModel(
     /** The current time, for labels that depend on it such as a date's year. */
     fun now(): Instant = clock.now()
 
-    fun responseSummary(optionId: String): ResponseSummary {
-        val optionResponses = responses.filter { it.timeOptionId == optionId }
-        return ResponseSummary(
-            available = optionResponses.count { it.status == AvailabilityStatus.AVAILABLE },
-            maybe = optionResponses.count { it.status == AvailabilityStatus.MAYBE },
-            unavailable = optionResponses.count { it.status == AvailabilityStatus.UNAVAILABLE }
-        )
-    }
+    fun responseSummary(optionId: String): ResponseSummary = ResponseSummary.of(optionId, participants, responses)
 
     private fun isCurrentAccount() = polls.creationAccountKey == accountKey
 

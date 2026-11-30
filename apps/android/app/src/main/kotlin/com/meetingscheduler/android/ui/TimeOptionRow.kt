@@ -240,7 +240,7 @@ private fun ConflictRow(events: List<CalendarConflict>, onShowDetails: () -> Uni
     }
 }
 
-/** Everyone's answers as green, orange and red segments sized by count. */
+/** Everyone's answers as green, orange, red and grey (no response) segments, each its share of the participants. */
 @Composable
 fun ResponseTallyBar(summary: ResponseSummary) {
     val segments = summary.tallySegments()
@@ -250,15 +250,20 @@ fun ResponseTallyBar(summary: ResponseSummary) {
             .fillMaxWidth()
             .height(4.dp)
             .clearAndSetSemantics {
-                contentDescription = "${summary.available} yes, ${summary.maybe} maybe, ${summary.unavailable} no"
+                contentDescription = summary.tallyLabel
             },
         horizontalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         if (segments.isEmpty()) {
             Box(Modifier.weight(1f).height(4.dp).background(MaterialTheme.colorScheme.outlineVariant, shape))
         } else {
-            segments.forEach { (status, count) ->
-                Box(Modifier.weight(count.toFloat()).height(4.dp).background(status.tint(), shape))
+            segments.forEach { (outcome, count) ->
+                val color = when (outcome) {
+                    is ResponseOutcome.Answered -> outcome.status.tint()
+                    // Blank answers share the empty track's grey.
+                    ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.outlineVariant
+                }
+                Box(Modifier.weight(count.toFloat()).height(4.dp).background(color, shape))
             }
         }
     }
@@ -299,10 +304,18 @@ fun CalendarConflictsSheet(option: PollTimeOption, events: List<CalendarConflict
     }
 }
 
-/** The answer counts as tally segments: yes, maybe, then no, without empty ones. */
-fun ResponseSummary.tallySegments(): List<Pair<AvailabilityStatus, Int>> =
-    listOf(AvailabilityStatus.AVAILABLE to available, AvailabilityStatus.MAYBE to maybe, AvailabilityStatus.UNAVAILABLE to unavailable)
-        .filter { it.second > 0 }
+/** The counts as tally segments: yes, maybe, no, then no response, without empty ones. */
+fun ResponseSummary.tallySegments(): List<Pair<ResponseOutcome, Int>> =
+    listOf(
+        ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE) to available,
+        ResponseOutcome.Answered(AvailabilityStatus.MAYBE) to maybe,
+        ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) to unavailable,
+        ResponseOutcome.NoResponse to noResponse
+    ).filter { it.second > 0 }
+
+/** "2 yes, 1 maybe, 0 no, 2 no response". */
+val ResponseSummary.tallyLabel: String
+    get() = "$available yes, $maybe maybe, $unavailable no, $noResponse no response"
 
 /** "Yes", "Maybe" or "No". */
 val AvailabilityStatus.answerLabel: String

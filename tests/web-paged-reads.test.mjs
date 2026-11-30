@@ -462,6 +462,23 @@ for (const mutation of ['save', 'finalize', 'status']) test(`background read can
   assert.equal(state.calls.length, count);
 });
 
+test('reloading the same poll holds back responses older than the new roster', async t => {
+  const { actual, state } = await fixture(t);
+  memberDetail(state);
+  await actual.loadPoll(pollId);
+  assert.deepEqual(actual.get(actual.currentPollResponses), []);
+  const pending = deferred(), handler = state.handler;
+  state.handler = name => name === 'list_poll_responses' ? pending.promise : handler(name);
+  const reload = actual.loadPoll(pollId);
+  await settle();
+  // The roster is published; the earlier responses must not pair with it.
+  assert.equal(actual.get(actual.currentPollParticipants).length, 1);
+  assert.equal(actual.get(actual.currentPollResponses), null);
+  pending.resolve(handler('list_poll_responses'));
+  await reload;
+  assert.deepEqual(actual.get(actual.currentPollResponses), []);
+});
+
 test('revoked poll access clears visible data and stops refreshes', async t => {
   const { actual, state } = await fixture(t);
   memberDetail(state);
@@ -469,7 +486,7 @@ test('revoked poll access clears visible data and stops refreshes', async t => {
   state.handler = () => ({ data: null, error: { code: '42501' } });
   await state.clock.advance(30_000);
   assert.equal(actual.get(actual.currentPoll), null);
-  assert.deepEqual(actual.get(actual.currentPollResponses), []);
+  assert.equal(actual.get(actual.currentPollResponses), null);
   assert.equal(actual.get(actual.currentAvailability), null);
   assert.equal(state.clock.timers.size, 0);
 });

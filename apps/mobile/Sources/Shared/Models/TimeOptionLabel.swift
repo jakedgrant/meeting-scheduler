@@ -89,19 +89,25 @@ public enum TimeOptionLabel {
     }
 }
 
-/// One answer's share of a tally bar.
+/// One outcome's share of a tally bar.
 public struct TallySegment: Hashable, Sendable {
-    public let status: AvailabilityStatus
+    public let outcome: ResponseOutcome
     public let count: Int
 }
 
 public extension ResponseSummary {
-    /// The counts as tally bar segments: yes, maybe, then no, without empty ones.
+    /// The counts as tally bar segments: yes, maybe, no, then no response, without empty ones.
     var tallySegments: [TallySegment] {
         [
-            TallySegment(status: .available, count: available),
-            TallySegment(status: .maybe, count: maybe),
-            TallySegment(status: .unavailable, count: unavailable),
+            TallySegment(outcome: .answered(.available), count: available),
+            TallySegment(outcome: .answered(.maybe), count: maybe),
+            TallySegment(outcome: .answered(.unavailable), count: unavailable),
+            TallySegment(outcome: .noResponse, count: noResponse),
         ].filter { $0.count > 0 }
+    }
+
+    /// "2 yes, 1 maybe, 0 no, 2 no response", for assistive technologies.
+    var tallyLabel: String {
+        String(localized: "\(available) yes, \(maybe) maybe, \(unavailable) no, \(noResponse) no response")
     }
 }

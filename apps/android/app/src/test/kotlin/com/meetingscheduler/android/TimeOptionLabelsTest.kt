@@ -1,9 +1,13 @@
 package com.meetingscheduler.android
 
+import com.meetingscheduler.android.models.AvailabilityResponse
 import com.meetingscheduler.android.models.CalendarConflict
+import com.meetingscheduler.android.models.PollParticipant
 import com.meetingscheduler.android.models.PollTimeOption
 import com.meetingscheduler.android.models.TimeOptionLabels
+import com.meetingscheduler.android.ui.ResponseOutcome
 import com.meetingscheduler.android.ui.ResponseSummary
+import com.meetingscheduler.android.ui.tallyLabel
 import com.meetingscheduler.android.ui.tallySegments
 import com.meetingscheduler.android.models.AvailabilityStatus
 import kotlinx.datetime.Instant
@@ -55,8 +59,23 @@ class TimeOptionLabelsTest {
     }
 
     @Test fun tallySegmentsSkipEmptyCountsInOrder() {
-        assertEquals(listOf(AvailabilityStatus.AVAILABLE to 3, AvailabilityStatus.UNAVAILABLE to 1),
-            ResponseSummary(3, 0, 1).tallySegments())
-        assertTrue(ResponseSummary(0, 0, 0).tallySegments().isEmpty())
+        assertEquals(listOf(
+            ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE) to 3,
+            ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) to 1,
+            ResponseOutcome.NoResponse to 2,
+        ), ResponseSummary(3, 0, 1, 2).tallySegments())
+        assertTrue(ResponseSummary(0, 0, 0, 0).tallySegments().isEmpty())
+    }
+
+    @Test fun aRepeatedAnswerCountsItsParticipantOnceLastAnswerWinning() {
+        val ana = PollParticipant(id = "ana", pollId = "poll", accessToken = "", createdAt = Instant.parse("2026-11-01T00:00:00Z"), updatedAt = Instant.parse("2026-11-01T00:00:00Z"))
+        fun answer(id: String, status: AvailabilityStatus) = AvailabilityResponse(id = id, participantId = "ana", timeOptionId = "first", status = status,
+            createdAt = Instant.parse("2026-11-01T00:00:00Z"), updatedAt = Instant.parse("2026-11-01T00:00:00Z"))
+        assertEquals(ResponseSummary(available = 1, maybe = 0, unavailable = 0, noResponse = 0),
+            ResponseSummary.of("first", listOf(ana), listOf(answer("1", AvailabilityStatus.UNAVAILABLE), answer("2", AvailabilityStatus.AVAILABLE))))
+    }
+
+    @Test fun theTallyLabelNamesEveryCount() {
+        assertEquals("2 yes, 1 maybe, 0 no, 2 no response", ResponseSummary(2, 1, 0, 2).tallyLabel)
     }
 }

@@ -2,17 +2,20 @@ package com.meetingscheduler.android.ui
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.HelpOutline
+import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import com.meetingscheduler.android.models.PollDates
@@ -41,6 +44,8 @@ fun TimeOptionResponsesView(
     val timeOption = model.timeOption
     val pollTimeZone = model.pollTimeZone
     val loadError = model.loadError
+    // Read here: the list builder below is not composable.
+    val noResponseColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Scaffold(
         topBar = {
@@ -112,12 +117,8 @@ fun TimeOptionResponsesView(
                     }
                 }
 
-                // Responses
-                val hasNoResponses = groupedResponses.available.isEmpty() &&
-                    groupedResponses.maybe.isEmpty() &&
-                    groupedResponses.unavailable.isEmpty()
-
-                if (hasNoResponses) {
+                // Responses, from everyone in the poll
+                if (model.participants.isEmpty()) {
                     item {
                         Card {
                             Box(
@@ -127,74 +128,42 @@ fun TimeOptionResponsesView(
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    "No responses yet for this time option",
+                                    "No participants yet",
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             }
                         }
                     }
                 } else {
-                    // Available Section
-                    if (groupedResponses.available.isNotEmpty()) {
-                        item {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Check, null, tint = Color(0xFF1B5E20), modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Available (${groupedResponses.available.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color(0xFF1B5E20)
-                                )
-                            }
-                        }
-
-                        items(groupedResponses.available) { item ->
-                            ResponseRow(item)
-                        }
-                    }
-
-                    // Maybe Section
-                    if (groupedResponses.maybe.isNotEmpty()) {
-                        item {
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.HelpOutline, null, tint = Color(0xFFE65100), modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Tentative (${groupedResponses.maybe.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color(0xFFE65100)
-                                )
-                            }
-                        }
-
-                        items(groupedResponses.maybe) { item ->
-                            ResponseRow(item)
-                        }
-                    }
-
-                    // Unavailable Section
-                    if (groupedResponses.unavailable.isNotEmpty()) {
-                        item {
-                            Spacer(Modifier.height(8.dp))
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.Close, null, tint = Color(0xFFC62828), modifier = Modifier.size(20.dp))
-                                Spacer(Modifier.width(8.dp))
-                                Text(
-                                    "Not Available (${groupedResponses.unavailable.size})",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = Color(0xFFC62828)
-                                )
-                            }
-                        }
-
-                        items(groupedResponses.unavailable) { item ->
-                            ResponseRow(item)
-                        }
-                    }
+                    responseGroup(groupedResponses.available, Icons.Default.Check, Color(0xFF1B5E20), "Available", spacedAbove = false)
+                    responseGroup(groupedResponses.maybe, Icons.Default.HelpOutline, Color(0xFFE65100), "Tentative")
+                    responseGroup(groupedResponses.unavailable, Icons.Default.Close, Color(0xFFC62828), "Not Available")
+                    responseGroup(groupedResponses.noResponse, Icons.Default.Remove, noResponseColor, "No Response")
                 }
             }
         }
+    }
+}
+
+/** One answer's group under a "Title (n)" header, left out when nobody gave that answer. */
+private fun LazyListScope.responseGroup(
+    items: List<ResponseItem>,
+    icon: ImageVector,
+    color: Color,
+    title: String,
+    spacedAbove: Boolean = true
+) {
+    if (items.isEmpty()) return
+    item {
+        if (spacedAbove) Spacer(Modifier.height(8.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("$title (${items.size})", style = MaterialTheme.typography.titleSmall, color = color)
+        }
+    }
+    items(items) { item ->
+        ResponseRow(item)
     }
 }
 

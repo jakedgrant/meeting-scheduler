@@ -265,8 +265,9 @@ test('offline replacement clears all account-owned visible state before failed n
   state.invoke = () => Promise.reject(Error('offline'));
   state.emit('SIGNED_IN', sessionFor(accountB));
   assert.equal(actual.get(actual.auth.profile), null);
-  for (const store of [actual.polls.createdPolls, actual.polls.joinedPolls, actual.polls.currentPollParticipants, actual.polls.currentPollResponses, actual.billing.offerings]) assert.deepEqual(actual.get(store), []);
+  for (const store of [actual.polls.createdPolls, actual.polls.joinedPolls, actual.polls.currentPollParticipants, actual.billing.offerings]) assert.deepEqual(actual.get(store), []);
   assert.equal(actual.get(actual.polls.currentPoll), null);
+  assert.equal(actual.get(actual.polls.currentPollResponses), null);
   assert.equal(actual.get(actual.billing.customerInfo), null);
   assert.equal(actual.get(actual.calendar.calendarConflicts).size, 0);
   await flush();

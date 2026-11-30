@@ -186,7 +186,8 @@ private struct ConflictRow: View {
 
 // MARK: - ResponseTallyBar
 
-/// Everyone's answers as green, orange and red segments sized by count.
+/// Everyone's answers as green, orange, red and grey (no response) segments, each its share of
+/// the participants.
 struct ResponseTallyBar: View {
     let summary: ResponseSummary
 
@@ -199,9 +200,9 @@ struct ResponseTallyBar: View {
                 if segments.isEmpty {
                     RoundedRectangle(cornerRadius: 2).fill(.separator)
                 } else {
-                    ForEach(segments, id: \.status) { segment in
+                    ForEach(segments, id: \.outcome) { segment in
                         RoundedRectangle(cornerRadius: 2)
-                            .fill(segment.status.tint)
+                            .fill(segment.outcome.tint)
                             .frame(width: (proxy.size.width - gaps) * CGFloat(segment.count) / CGFloat(total))
                     }
                 }
@@ -209,8 +210,7 @@ struct ResponseTallyBar: View {
         }
         .frame(height: 4)
         .accessibilityElement()
-        .accessibilityLabel(
-            "\(summary.available) yes, \(summary.maybe) maybe, \(summary.unavailable) no")
+        .accessibilityLabel(summary.tallyLabel)
     }
 }
 
@@ -224,7 +224,19 @@ private extension AvailabilityStatus {
         case .unavailable: "xmark"
         }
     }
+}
 
+extension ResponseOutcome {
+    /// The answer's color; no response shares the empty track's grey.
+    var tint: AnyShapeStyle {
+        switch self {
+        case .answered(let status): AnyShapeStyle(status.tint)
+        case .noResponse: AnyShapeStyle(.separator)
+        }
+    }
+}
+
+extension AvailabilityStatus {
     var tint: Color {
         switch self {
         case .available: .green
@@ -232,9 +244,7 @@ private extension AvailabilityStatus {
         case .unavailable: .red
         }
     }
-}
 
-extension AvailabilityStatus {
     /// "Yes", "Maybe" or "No".
     var answerLabel: String {
         switch self {
@@ -254,18 +264,18 @@ extension AvailabilityStatus {
         Section("Time options") {
             TimeOptionRow(
                 option: option, pollTimeZone: "UTC", now: .now, calendarStatus: .free,
-                responses: ResponseSummary(available: 7, maybe: 0, unavailable: 1), showsResponseTallies: true,
+                responses: ResponseSummary(available: 5, maybe: 0, unavailable: 1, noResponse: 2), showsResponseTallies: true,
                 response: .available, onRespond: { _ in }, onShowResponses: {}, onShowConflicts: {})
             TimeOptionRow(
                 option: option, pollTimeZone: "UTC", now: .now,
                 calendarStatus: .busy([CalendarConflict(
                     title: "Kids' winter concert rehearsal", calendarName: "Family",
                     start: start.addingTimeInterval(-1800), end: start.addingTimeInterval(3600), isAllDay: false)]),
-                responses: ResponseSummary(available: 4, maybe: 2, unavailable: 2), showsResponseTallies: true,
+                responses: ResponseSummary(available: 4, maybe: 2, unavailable: 2, noResponse: 0), showsResponseTallies: true,
                 response: .maybe, onRespond: { _ in }, onShowResponses: {}, onShowConflicts: {})
             TimeOptionRow(
                 option: option, pollTimeZone: "UTC", now: .now, calendarStatus: .unchecked,
-                responses: ResponseSummary(available: 0, maybe: 0, unavailable: 0), showsResponseTallies: true,
+                responses: ResponseSummary(available: 0, maybe: 0, unavailable: 0, noResponse: 0), showsResponseTallies: true,
                 response: nil, onRespond: { _ in }, onShowResponses: {}, onShowConflicts: {})
         }
         .listRowInsets(EdgeInsets(top: 0, leading: 14, bottom: 0, trailing: 14))

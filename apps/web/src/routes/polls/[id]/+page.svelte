@@ -31,6 +31,7 @@
 	import { calendarEnabled, calendarConflicts, calendarUnchecked, calendarCoverage, calendarLoading, calendarStatusError, checkCalendarConflicts } from '$lib/stores/calendar';
 	import type { AvailabilityStatus } from '$lib/supabase';
 	import { createAvailabilityEditor } from '$lib/availability-editor';
+	import { rankTimeOptions, responseSummaries, tallyLabel } from '$lib/response-summary';
 	import { createPollPageSession } from '$lib/poll-page-session';
 	import { generateICS, downloadICS, generateGoogleCalendarUrl } from '$lib/calendar-utils';
 	import { joinFailureMessage, joinPath } from '$lib/join-by-code';
@@ -82,21 +83,9 @@
 	// Add to calendar dropdown
 	let showCalendarDropdown = $state(false);
 
-	// Sort time options by availability (# available, then # maybe)
-	let sortedTimeOptions = $derived(
-		[...$currentPollTimeOptions].sort((a, b) => {
-			const statsA = getResponsesForTimeOption(a.id);
-			const statsB = getResponsesForTimeOption(b.id);
-
-			// First, sort by available count (descending)
-			if (statsB.available !== statsA.available) {
-				return statsB.available - statsA.available;
-			}
-
-			// If available counts are equal, sort by maybe count (descending)
-			return statsB.maybe - statsA.maybe;
-		})
-	);
+	// Each option's answers counted against the whole roster; null until responses load.
+	const summaries = $derived(responseSummaries($currentPollTimeOptions, $currentPollParticipants, $currentPollResponses));
+	const sortedTimeOptions = $derived(rankTimeOptions($currentPollTimeOptions, summaries));
 
 	onMount(() => {
 		detail = ownPollDetail();
@@ -158,16 +147,6 @@
 			}
 		}
 	});
-
-	function getResponsesForTimeOption(timeOptionId: string) {
-		const responses = $currentPollResponses.filter((r) => r.time_option_id === timeOptionId);
-		return {
-			available: responses.filter((r) => r.status === 'available').length,
-			maybe: responses.filter((r) => r.status === 'maybe').length,
-			unavailable: responses.filter((r) => r.status === 'unavailable').length,
-			total: responses.length
-		};
-	}
 
 	// All-day options are calendar dates in the poll's zone; timed options are
 	// instants shown in the viewer's zone.
@@ -541,7 +520,7 @@
 					{#each sortedTimeOptions as option}
 						{@const formatted = formatDateTime(option.start_time, option)}
 						{@const endFormatted = formatDateTime(option.end_time)}
-						{@const stats = getResponsesForTimeOption(option.id)}
+						{@const stats = summaries?.get(option.id)}
 
 						<div class="time-option-card selectable">
 							<div class="time-info">
@@ -555,11 +534,14 @@
 								</div>
 							</div>
 
-							<div class="response-stats">
-								<span class="stat available" title="Available">{stats.available}</span>
-								<span class="stat maybe" title="Maybe">{stats.maybe}</span>
-								<span class="stat unavailable" title="Unavailable">{stats.unavailable}</span>
-							</div>
+							{#if stats}
+								<div class="response-stats" role="img" aria-label={tallyLabel(stats)}>
+									<span class="stat available" title="Available">{stats.available}</span>
+									<span class="stat maybe" title="Maybe">{stats.maybe}</span>
+									<span class="stat unavailable" title="Unavailable">{stats.unavailable}</span>
+									<span class="stat no_response" title="No response">{stats.noResponse}</span>
+								</div>
+							{/if}
 
 							<button class="select-btn" onclick={() => selectFinalDate(option)} disabled={selectingFinalDate}>
 								{selectingFinalDate ? 'Selecting...' : 'Select'}
@@ -581,7 +563,7 @@
 							pollZone={$currentPoll.timezone}
 							now={new Date(now)}
 							calendarStatus={$calendarConflicts.has(option.id) ? 'busy' : $calendarUnchecked.has(option.id) ? 'unchecked' : 'free'}
-							stats={getResponsesForTimeOption(option.id)}
+							summary={summaries?.get(option.id) ?? null}
 							showTallies={true /* No poll setting hides the tally yet. */}
 							{canRespond}
 							disabled={savingResponses}
@@ -956,6 +938,11 @@
 	.stat.unavailable {
 		background: #f8d7da;
 		color: #721c24;
+	}
+
+	.stat.no_response {
+		background: #e5e5ea;
+		color: #48484a;
 	}
 
 	.comment-section {

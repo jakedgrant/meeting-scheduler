@@ -7,11 +7,11 @@
 		currentPollTimeOptions,
 		currentPollParticipants,
 		currentPollResponses,
+		pollsLoading,
 		ownPollDetail
 	} from '$lib/stores/polls';
 	import { sessionIdentity } from '$lib/session-scope';
 	import { allDayDate, formatCalendarDate } from '$lib/date-time';
-	import type { AvailabilityStatus } from '$lib/supabase';
 
 	const pollId = $derived($page.params.id as string);
 	const timeOptionId = $derived($page.params.timeOptionId as string);
@@ -20,53 +20,35 @@
 		$currentPollTimeOptions.find((opt) => opt.id === timeOptionId)
 	);
 
-	interface ResponseWithParticipant {
-		id: string;
-		participant_id: string;
-		status: AvailabilityStatus;
-		note: string | null;
-		participant_name: string;
-	}
+	const groupHeadings = [
+		{ outcome: 'available', icon: '✓', title: 'Available' },
+		{ outcome: 'maybe', icon: '?', title: 'Tentative' },
+		{ outcome: 'unavailable', icon: '✗', title: 'Not Available' },
+		{ outcome: 'no_response', icon: '–', title: 'No Response' }
+	] as const;
 
-	const responsesForOption = $derived.by(() => {
-		const responses = $currentPollResponses.filter((r) => r.time_option_id === timeOptionId);
-
-		// Map responses to include participant names
-		const responsesWithParticipants: ResponseWithParticipant[] = responses.map((response) => {
-			const participant = $currentPollParticipants.find((p) => p.id === response.participant_id);
-			const participantName =
-				participant?.profiles?.display_name || participant?.anonymous_name || 'Anonymous';
-
-			return {
-				id: response.id,
-				participant_id: response.participant_id,
-				status: response.status,
-				note: response.note,
-				participant_name: participantName
-			};
-		});
-
-		// Sort by status: available, maybe, unavailable
-		const statusOrder: Record<AvailabilityStatus, number> = {
-			available: 1,
-			maybe: 2,
-			unavailable: 3
-		};
-
-		return responsesWithParticipants.sort((a, b) => {
-			const orderDiff = statusOrder[a.status] - statusOrder[b.status];
-			if (orderDiff !== 0) return orderDiff;
-			// If same status, sort alphabetically by name
-			return a.participant_name.localeCompare(b.participant_name);
-		});
-	});
-
-	const groupedResponses = $derived.by(() => {
-		return {
-			available: responsesForOption.filter((r) => r.status === 'available'),
-			maybe: responsesForOption.filter((r) => r.status === 'maybe'),
-			unavailable: responsesForOption.filter((r) => r.status === 'unavailable')
-		};
+	// Everyone in the poll, grouped by their answer to this option, by name within each group.
+	// Null until responses load, so nobody shows as not responding before their answer arrives.
+	const responseGroups = $derived.by(() => {
+		if (!$currentPollResponses) return null;
+		const answers = new Map($currentPollResponses
+			.filter((response) => response.time_option_id === timeOptionId)
+			.map((response) => [response.participant_id, response]));
+		const people = $currentPollParticipants
+			.map((participant) => {
+				const response = answers.get(participant.id);
+				return {
+					outcome: response?.status ?? ('no_response' as const),
+					participant_id: participant.id,
+					participant_name: participant.profiles?.display_name || participant.anonymous_name || 'Anonymous',
+					note: response?.note ?? null
+				};
+			})
+			.sort((a, b) => a.participant_name.localeCompare(b.participant_name));
+		return groupHeadings.map((heading) => ({
+			...heading,
+			people: people.filter((person) => person.outcome === heading.outcome)
+		}));
 	});
 
 	let mounted = $state(false);
@@ -120,68 +102,36 @@
 		</header>
 
 		<div class="responses-container">
-			{#if responsesForOption.length === 0}
-				<div class="no-responses">No responses yet for this time option</div>
+			{#if !responseGroups && !$pollsLoading && !$currentPoll}
+				<div class="no-responses" role="alert">
+					<p>Responses could not be loaded.</p>
+					<button class="retry" onclick={() => detail?.load(pollId)}>Retry</button>
+				</div>
+			{:else if !responseGroups}
+				<div class="no-responses">Loading responses...</div>
+			{:else if $currentPollParticipants.length === 0}
+				<div class="no-responses">No participants yet</div>
 			{:else}
-				<!-- Available -->
-				{#if groupedResponses.available.length > 0}
-					<div class="response-group">
-						<h2 class="group-header available">
-							<span class="status-icon">✓</span>
-							Available ({groupedResponses.available.length})
-						</h2>
-						<ul class="response-list">
-							{#each groupedResponses.available as response}
-								<li class="response-item available">
-									<span class="participant-name">{response.participant_name}</span>
-									{#if response.note}
-										<span class="note">{response.note}</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
-
-				<!-- Maybe -->
-				{#if groupedResponses.maybe.length > 0}
-					<div class="response-group">
-						<h2 class="group-header maybe">
-							<span class="status-icon">?</span>
-							Tentative ({groupedResponses.maybe.length})
-						</h2>
-						<ul class="response-list">
-							{#each groupedResponses.maybe as response}
-								<li class="response-item maybe">
-									<span class="participant-name">{response.participant_name}</span>
-									{#if response.note}
-										<span class="note">{response.note}</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
-
-				<!-- Unavailable -->
-				{#if groupedResponses.unavailable.length > 0}
-					<div class="response-group">
-						<h2 class="group-header unavailable">
-							<span class="status-icon">✗</span>
-							Not Available ({groupedResponses.unavailable.length})
-						</h2>
-						<ul class="response-list">
-							{#each groupedResponses.unavailable as response}
-								<li class="response-item unavailable">
-									<span class="participant-name">{response.participant_name}</span>
-									{#if response.note}
-										<span class="note">{response.note}</span>
-									{/if}
-								</li>
-							{/each}
-						</ul>
-					</div>
-				{/if}
+				{#each responseGroups as group (group.outcome)}
+					{#if group.people.length > 0}
+						<div class="response-group">
+							<h2 class="group-header {group.outcome}">
+								<span class="status-icon">{group.icon}</span>
+								{group.title} ({group.people.length})
+							</h2>
+							<ul class="response-list">
+								{#each group.people as person (person.participant_id)}
+									<li class="response-item">
+										<span class="participant-name">{person.participant_name}</span>
+										{#if person.note}
+											<span class="note">{person.note}</span>
+										{/if}
+									</li>
+								{/each}
+							</ul>
+						</div>
+					{/if}
+				{/each}
 			{/if}
 		</div>
 	{/if}
@@ -252,6 +202,20 @@
 		border-radius: 8px;
 	}
 
+	.no-responses p {
+		margin: 0 0 1rem;
+	}
+
+	.retry {
+		padding: 0.5rem 1rem;
+		border: 1px solid #c6c6c8;
+		border-radius: 6px;
+		background: white;
+		color: inherit;
+		font: inherit;
+		cursor: pointer;
+	}
+
 	.response-group {
 		background: white;
 		border-radius: 8px;
@@ -282,6 +246,11 @@
 	.group-header.unavailable {
 		background: #f8d7da;
 		color: #721c24;
+	}
+
+	.group-header.no_response {
+		background: #e5e5ea;
+		color: #48484a;
 	}
 
 	.status-icon {

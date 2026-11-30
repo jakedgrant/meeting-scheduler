@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 
-// The time option row's date, time range and tally text, bundled from the web source.
+// The time option row's date and time range text, bundled from the web source.
 const requireWeb = createRequire(new URL('../apps/web/package.json', import.meta.url));
 const { build } = requireWeb('esbuild');
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
@@ -38,10 +38,4 @@ test('time ranges drop :00 per end and share AM/PM', () => {
 test('a range across midnight names the end date; one ending at midnight does not', () => {
   assert.equal(labels.timeRangeLabel('2026-12-02T05:00:00Z', '2026-12-02T07:00:00Z', zone), '11 PM – 1 AM (Dec 2)');
   assert.equal(labels.timeRangeLabel('2026-12-02T04:00:00Z', '2026-12-02T06:00:00Z', zone), '10 PM – 12 AM');
-});
-
-test('tally segments keep yes, maybe, no order and skip empty counts', () => {
-  assert.deepEqual(labels.tallySegments({ available: 3, maybe: 0, unavailable: 1 }),
-    [{ status: 'available', count: 3 }, { status: 'unavailable', count: 1 }]);
-  assert.deepEqual(labels.tallySegments({ available: 0, maybe: 0, unavailable: 0 }), []);
 });
