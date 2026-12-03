@@ -1,0 +1,12 @@
+{
+  "nodeModulesDir": "none",
+  "tasks": {
+    "test": "deno test --allow-read=eval/fixtures --allow-env=ANTHROPIC_* tests/",
+    "check": "deno check eval/run_eval.ts tests/ scripts/",
+    "fixtures": "deno run --allow-write=eval/fixtures scripts/make_fixtures.ts",
+    "eval": "deno run --allow-env=ANTHROPIC_* --allow-net=api.anthropic.com --allow-write=eval/results eval/run_eval.ts",
+    "eval:claude-cli": "deno run --allow-run=claude --allow-write=eval/results,eval/.scratch eval/run_eval.ts --claude-cli"
+  },
+  "fmt": { "lineWidth": 120, "exclude": ["*.md", "eval/results/"] },
+  "lint": { "exclude": ["eval/results/"], "rules": { "exclude": ["no-import-prefix"] } }
+}

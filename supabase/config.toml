@@ -72,6 +72,11 @@ verify_jwt = false
 [functions.check-calendar-conflicts]
 verify_jwt = false
 
+# Turns one sentence into an unsaved poll draft. Verifies the caller's JWT with
+# auth.getClaims and never writes to the database.
+[functions.draft-poll]
+verify_jwt = false
+
 # Google's callback is protected by expiring, single-use state and PKCE.
 [functions.calendar-oauth-callback]
 verify_jwt = false
