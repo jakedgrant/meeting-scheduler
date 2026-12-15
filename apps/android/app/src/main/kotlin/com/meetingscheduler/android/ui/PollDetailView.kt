@@ -16,7 +16,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +28,7 @@ import com.meetingscheduler.android.models.*
 import com.meetingscheduler.android.services.CalendarService
 import com.meetingscheduler.android.services.CalendarSource
 import com.meetingscheduler.android.services.PollService
+import com.meetingscheduler.android.ui.theme.MeetfulTheme
 import kotlinx.datetime.Instant
 import java.text.SimpleDateFormat
 import kotlin.time.Clock
@@ -208,7 +208,7 @@ fun PollDetailView(
                                             if (isPastDue) Icons.Default.Warning else Icons.Default.DateRange,
                                             null,
                                             modifier = Modifier.size(16.dp),
-                                            tint = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) Color(0xFFFF8800) else MaterialTheme.colorScheme.onSurface
+                                            tint = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) MeetfulTheme.colors.ink else MaterialTheme.colorScheme.onSurface
                                         )
                                         Spacer(Modifier.width(4.dp))
                                         Column {
@@ -216,7 +216,7 @@ fun PollDetailView(
                                                 "Response deadline: $formattedDate",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 fontWeight = if (isPastDue || isClosingSoon) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) Color(0xFFFF8800) else MaterialTheme.colorScheme.onSurface
+                                                color = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) MeetfulTheme.colors.ink else MaterialTheme.colorScheme.onSurface
                                             )
                                             if (isPastDue) {
                                                 Text(
@@ -228,7 +228,12 @@ fun PollDetailView(
                                                 Text(
                                                     "Closes soon!",
                                                     style = MaterialTheme.typography.bodySmall,
-                                                    color = Color(0xFFFF8800)
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    color = MeetfulTheme.colors.ink,
+                                                    modifier = Modifier
+                                                        .padding(top = 2.dp)
+                                                        .background(MeetfulTheme.colors.warnBg, RoundedCornerShape(50))
+                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
                                                 )
                                             }
                                         }
@@ -677,31 +682,23 @@ private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String
     }
 }
 
-/** How many participants had one outcome for an option. */
+/**
+ * How many participants had one outcome for an option: a circle in the answer's color,
+ * or a dashed outline for no response.
+ */
 @Composable
 fun ResponseCount(count: Int, outcome: ResponseOutcome) {
-    val backgroundColor = when (outcome) {
-        is ResponseOutcome.Answered -> when (outcome.status) {
-            AvailabilityStatus.AVAILABLE -> Color(0xFF2E7D32).copy(alpha = 0.15f)
-            AvailabilityStatus.MAYBE -> Color(0xFFE65100).copy(alpha = 0.15f)
-            AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828).copy(alpha = 0.15f)
-        }
-        ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.surfaceVariant
-    }
-
+    val circle = Modifier.size(28.dp)
     val foregroundColor = when (outcome) {
-        is ResponseOutcome.Answered -> when (outcome.status) {
-            AvailabilityStatus.AVAILABLE -> Color(0xFF1B5E20)
-            AvailabilityStatus.MAYBE -> Color(0xFFE65100)
-            AvailabilityStatus.UNAVAILABLE -> Color(0xFFC62828)
-        }
+        is ResponseOutcome.Answered -> outcome.status.onTint()
         ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Box(
-        modifier = Modifier
-            .size(28.dp)
-            .background(backgroundColor, CircleShape),
+        modifier = when (outcome) {
+            is ResponseOutcome.Answered -> circle.background(outcome.status.tint(), CircleShape)
+            ResponseOutcome.NoResponse -> circle.dashedOutline(MeetfulTheme.colors.no)
+        },
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -756,54 +753,33 @@ fun FinalDateDisplay(event: FinalCalendarEvent) {
             }
         }
 
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = Color.Transparent
-            ),
-            modifier = Modifier.fillMaxWidth()
+        // The day picked: pine, with the marigold dot for the day that works.
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+                .padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(
-                        Brush.linearGradient(
-                            colors = listOf(
-                                Color(0xFF6678EB),
-                                Color(0xFF754AA3)
-                            )
-                        ),
-                        RoundedCornerShape(12.dp)
-                    )
-                    .padding(16.dp)
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(Icons.Default.CalendarToday, null, tint = Color.White)
-                        Spacer(Modifier.width(8.dp))
-                        val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
-                            .apply { timeZone = PollDates.displayZone(event.isAllDay, event.pollTimeZone) }
-                        Text(
-                            dateFormat.format(Date.from(event.start.toJavaInstant())),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = Color.White
-                        )
-                    }
+            val onPine = MaterialTheme.colorScheme.onPrimary
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                Spacer(Modifier.width(8.dp))
+                Text("It's set", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = onPine)
+            }
+            val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
+                .apply { timeZone = PollDates.displayZone(event.isAllDay, event.pollTimeZone) }
+            Text(
+                dateFormat.format(Date.from(event.start.toJavaInstant())),
+                style = MaterialTheme.typography.titleLarge,
+                color = onPine
+            )
 
-                    if (!event.isAllDay) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.AccessTime, null, tint = Color.White)
-                            Spacer(Modifier.width(8.dp))
-                            val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-                            val start = timeFormat.format(Date.from(event.start.toJavaInstant()))
-                            val end = timeFormat.format(Date.from(event.end.toJavaInstant()))
-                            Text(
-                                "$start - $end",
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = Color.White
-                            )
-                        }
-                    }
-                }
+            if (!event.isAllDay) {
+                val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
+                val start = timeFormat.format(Date.from(event.start.toJavaInstant()))
+                val end = timeFormat.format(Date.from(event.end.toJavaInstant()))
+                Text("$start - $end", style = MaterialTheme.typography.bodyLarge, color = onPine)
             }
         }
     }
@@ -865,29 +841,22 @@ fun FinalDateOptionRow(
 
 @Composable
 fun StatusBadge(status: PollStatus) {
-    val backgroundColor = when (status) {
-        PollStatus.DRAFT -> Color(0xFF616161).copy(alpha = 0.15f)
-        PollStatus.ACTIVE -> Color(0xFF2E7D32).copy(alpha = 0.15f)
-        PollStatus.CLOSED -> Color(0xFFE65100).copy(alpha = 0.15f)
-        PollStatus.ARCHIVED -> Color(0xFF616161).copy(alpha = 0.2f)
-    }
-
-    val foregroundColor = when (status) {
-        PollStatus.DRAFT -> Color(0xFF424242)
-        PollStatus.ACTIVE -> Color(0xFF1B5E20)
-        PollStatus.CLOSED -> Color(0xFFE65100)
-        PollStatus.ARCHIVED -> Color(0xFF424242)
+    val colors = MeetfulTheme.colors
+    val (foregroundColor, backgroundColor) = when (status) {
+        PollStatus.ACTIVE -> colors.pine to colors.pineTint
+        PollStatus.CLOSED -> colors.ink to colors.warnBg
+        PollStatus.DRAFT, PollStatus.ARCHIVED -> colors.muted to colors.sunken
     }
 
     Surface(
         color = backgroundColor,
-        shape = RoundedCornerShape(12.dp)
+        shape = RoundedCornerShape(50)
     ) {
         Text(
             status.name.lowercase().replaceFirstChar { it.uppercase() },
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
+            fontWeight = FontWeight.SemiBold,
             color = foregroundColor
         )
     }

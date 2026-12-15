@@ -6,18 +6,13 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.HelpOutline
-import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
+import com.meetingscheduler.android.models.AvailabilityStatus
 import com.meetingscheduler.android.models.PollDates
 import com.meetingscheduler.android.services.PollResponsesPolls
 import kotlinx.datetime.Instant
@@ -44,8 +39,6 @@ fun TimeOptionResponsesView(
     val timeOption = model.timeOption
     val pollTimeZone = model.pollTimeZone
     val loadError = model.loadError
-    // Read here: the list builder below is not composable.
-    val noResponseColor = MaterialTheme.colorScheme.onSurfaceVariant
 
     Scaffold(
         topBar = {
@@ -135,21 +128,20 @@ fun TimeOptionResponsesView(
                         }
                     }
                 } else {
-                    responseGroup(groupedResponses.available, Icons.Default.Check, Color(0xFF1B5E20), "Available", spacedAbove = false)
-                    responseGroup(groupedResponses.maybe, Icons.Default.HelpOutline, Color(0xFFE65100), "Tentative")
-                    responseGroup(groupedResponses.unavailable, Icons.Default.Close, Color(0xFFC62828), "Not Available")
-                    responseGroup(groupedResponses.noResponse, Icons.Default.Remove, noResponseColor, "No Response")
+                    responseGroup(groupedResponses.available, ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE), "Available", spacedAbove = false)
+                    responseGroup(groupedResponses.maybe, ResponseOutcome.Answered(AvailabilityStatus.MAYBE), "Tentative")
+                    responseGroup(groupedResponses.unavailable, ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE), "Not Available")
+                    responseGroup(groupedResponses.noResponse, ResponseOutcome.NoResponse, "No Response")
                 }
             }
         }
     }
 }
 
-/** One answer's group under a "Title (n)" header, left out when nobody gave that answer. */
+/** One answer's group under its count and title, left out when nobody gave that answer. */
 private fun LazyListScope.responseGroup(
     items: List<ResponseItem>,
-    icon: ImageVector,
-    color: Color,
+    outcome: ResponseOutcome,
     title: String,
     spacedAbove: Boolean = true
 ) {
@@ -157,9 +149,9 @@ private fun LazyListScope.responseGroup(
     item {
         if (spacedAbove) Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(icon, null, tint = color, modifier = Modifier.size(20.dp))
+            ResponseCount(items.size, outcome)
             Spacer(Modifier.width(8.dp))
-            Text("$title (${items.size})", style = MaterialTheme.typography.titleSmall, color = color)
+            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         }
     }
     items(items) { item ->

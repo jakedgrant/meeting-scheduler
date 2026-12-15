@@ -5,7 +5,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,9 +35,16 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalDensity
@@ -57,6 +63,8 @@ import com.meetingscheduler.android.models.AvailabilityStatus
 import com.meetingscheduler.android.models.CalendarConflict
 import com.meetingscheduler.android.models.PollTimeOption
 import com.meetingscheduler.android.models.TimeOptionLabels
+import com.meetingscheduler.android.ui.theme.MeetfulRadius
+import com.meetingscheduler.android.ui.theme.MeetfulTheme
 import kotlinx.datetime.Instant
 
 /** What the viewer's calendars say about one time option. */
@@ -79,7 +87,7 @@ fun TimeOptionsCard(options: List<PollTimeOption>, row: @Composable (PollTimeOpt
             modifier = Modifier.padding(horizontal = 4.dp)
         )
         Card(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(MeetfulRadius.card),
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLowest)
         ) {
             Column(Modifier.padding(horizontal = 14.dp)) {
@@ -179,14 +187,14 @@ fun ResponseControl(selection: AvailabilityStatus?, onChange: (AvailabilityStatu
     ) {
         AvailabilityStatus.entries.forEach { status ->
             val selected = selection == status
-            val shape = RoundedCornerShape(8.dp)
+            val shape = RoundedCornerShape(MeetfulRadius.button)
             Box(
                 modifier = Modifier
                     .then(if (scaled) Modifier.weight(1f) else Modifier)
-                    .sizeIn(minWidth = 44.dp, minHeight = 36.dp * textScale)
+                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp * textScale)
                     .clip(shape)
-                    .background(if (selected) status.tint().copy(alpha = 0.15f) else Color.Transparent)
-                    .then(if (selected) Modifier else Modifier.border(BorderStroke(0.5.dp, MaterialTheme.colorScheme.outlineVariant), shape))
+                    .background(if (selected) status.tint() else MeetfulTheme.colors.card)
+                    .then(if (selected) Modifier else Modifier.border(BorderStroke(1.5.dp, MeetfulTheme.colors.field), shape))
                     .selectable(selected = selected, role = Role.RadioButton) {
                         if (!selected) {
                             view.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
@@ -199,8 +207,8 @@ fun ResponseControl(selection: AvailabilityStatus?, onChange: (AvailabilityStatu
                 Icon(
                     status.icon,
                     contentDescription = null,
-                    tint = if (selected) status.tint() else MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size((if (selected) 18.dp else 16.dp) * textScale)
+                    tint = if (selected) status.onTint() else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp * textScale)
                 )
             }
         }
@@ -210,13 +218,13 @@ fun ResponseControl(selection: AvailabilityStatus?, onChange: (AvailabilityStatu
 /** The calendar event that overlaps an option. Tapping it shows the conflict details. */
 @Composable
 private fun ConflictRow(events: List<CalendarConflict>, onShowDetails: () -> Unit) {
-    val tint = AvailabilityStatus.MAYBE.tint()
+    val tint = MeetfulTheme.colors.ink
     val description = TimeOptionLabels.conflictDescription(events)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(tint.copy(alpha = 0.15f))
+            .clip(RoundedCornerShape(MeetfulRadius.field))
+            .background(MeetfulTheme.colors.warnBg)
             .clickable(onClick = onShowDetails)
             .clearAndSetSemantics {
                 contentDescription = description
@@ -240,33 +248,48 @@ private fun ConflictRow(events: List<CalendarConflict>, onShowDetails: () -> Uni
     }
 }
 
-/** Everyone's answers as green, orange, red and grey (no response) segments, each its share of the participants. */
+/**
+ * Everyone's answers as yes, maybe and no segments, each its share of the participants.
+ * No response is a dashed outline.
+ */
 @Composable
 fun ResponseTallyBar(summary: ResponseSummary) {
     val segments = summary.tallySegments()
-    val shape = RoundedCornerShape(2.dp)
+    val shape = RoundedCornerShape(50)
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .height(4.dp)
+            .height(8.dp)
             .clearAndSetSemantics {
                 contentDescription = summary.tallyLabel
             },
-        horizontalArrangement = Arrangement.spacedBy(2.dp)
+        horizontalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         if (segments.isEmpty()) {
-            Box(Modifier.weight(1f).height(4.dp).background(MaterialTheme.colorScheme.outlineVariant, shape))
+            Box(Modifier.weight(1f).height(8.dp).background(MeetfulTheme.colors.line, shape))
         } else {
             segments.forEach { (outcome, count) ->
-                val color = when (outcome) {
-                    is ResponseOutcome.Answered -> outcome.status.tint()
-                    // Blank answers share the empty track's grey.
-                    ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.outlineVariant
+                val segment = Modifier.weight(count.toFloat()).height(8.dp)
+                when (outcome) {
+                    is ResponseOutcome.Answered -> Box(segment.background(outcome.status.tint(), shape))
+                    ResponseOutcome.NoResponse -> Box(segment.dashedOutline(MeetfulTheme.colors.no))
                 }
-                Box(Modifier.weight(count.toFloat()).height(4.dp).background(color, shape))
             }
         }
     }
+}
+
+/** A dashed pill outline, for a share with no answer yet. */
+fun Modifier.dashedOutline(color: Color): Modifier = drawBehind {
+    val width = 1.5.dp.toPx()
+    val inset = width / 2
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(inset, inset),
+        size = Size(size.width - width, size.height - width),
+        cornerRadius = CornerRadius(size.height / 2),
+        style = Stroke(width = width, pathEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 3.dp.toPx())))
+    )
 }
 
 /** The events behind a busy option: title, time and calendar. */
@@ -332,13 +355,20 @@ private val AvailabilityStatus.icon: ImageVector
         AvailabilityStatus.UNAVAILABLE -> Icons.Default.Close
     }
 
-/** Green, orange and red, lighter in dark mode so the tints keep their contrast. */
+/** The answer's fill: blue for yes, amber for maybe, grey for no. */
 @Composable
-private fun AvailabilityStatus.tint(): Color {
-    val dark = isSystemInDarkTheme()
-    return when (this) {
-        AvailabilityStatus.AVAILABLE -> if (dark) Color(0xFF81C784) else Color(0xFF2E7D32)
-        AvailabilityStatus.MAYBE -> if (dark) Color(0xFFFFB74D) else Color(0xFFE65100)
-        AvailabilityStatus.UNAVAILABLE -> if (dark) Color(0xFFE57373) else Color(0xFFC62828)
-    }
+@ReadOnlyComposable
+fun AvailabilityStatus.tint(): Color = when (this) {
+    AvailabilityStatus.AVAILABLE -> MeetfulTheme.colors.yes
+    AvailabilityStatus.MAYBE -> MeetfulTheme.colors.maybe
+    AvailabilityStatus.UNAVAILABLE -> MeetfulTheme.colors.no
+}
+
+/** Text and icons drawn on [tint]. */
+@Composable
+@ReadOnlyComposable
+fun AvailabilityStatus.onTint(): Color = when (this) {
+    AvailabilityStatus.AVAILABLE -> MeetfulTheme.colors.onYes
+    AvailabilityStatus.MAYBE -> MeetfulTheme.colors.onMaybe
+    AvailabilityStatus.UNAVAILABLE -> MeetfulTheme.colors.onNo
 }

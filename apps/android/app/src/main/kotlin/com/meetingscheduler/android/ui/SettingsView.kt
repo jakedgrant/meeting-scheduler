@@ -144,10 +144,10 @@ fun SettingsView(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Icon(Icons.Default.Star, null, tint = Color(0xFFFFD700))
+                                    Icon(Icons.Default.Star, null, tint = MaterialTheme.colorScheme.tertiary)
                                     Text("Pro")
                                 }
-                                Text("Active", color = Color.Green)
+                                Text("Active", color = MaterialTheme.colorScheme.primary)
                             }
                         } else {
                             Row(
@@ -264,7 +264,7 @@ fun SettingsView(
                                         Text(
                                             calendarService.googleCalendarAccountEmail ?: "Connected",
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = Color.Green
+                                            color = MaterialTheme.colorScheme.primary
                                         )
                                     } else {
                                         Text(

@@ -12,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.google.accompanist.swiperefresh.SwipeRefresh
@@ -344,15 +343,15 @@ fun JoinByCodeSheet(
 @Composable
 fun OwnerBadge() {
     Surface(
-        color = Color(0xFF1976D2).copy(alpha = 0.15f),
-        shape = RoundedCornerShape(12.dp)
+        color = MaterialTheme.colorScheme.primary,
+        shape = RoundedCornerShape(50)
     ) {
         Text(
             "Owner",
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = Color(0xFF0D47A1)
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onPrimary
         )
     }
 }

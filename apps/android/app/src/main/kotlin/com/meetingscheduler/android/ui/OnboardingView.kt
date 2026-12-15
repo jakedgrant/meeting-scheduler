@@ -7,7 +7,6 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -32,8 +31,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -43,10 +40,8 @@ import coil.compose.AsyncImage
 import com.meetingscheduler.android.models.DisplayNameInput
 import com.meetingscheduler.android.services.AuthService
 import com.meetingscheduler.android.services.CalendarService
+import com.meetingscheduler.android.ui.theme.MeetfulRadius
 import kotlinx.coroutines.launch
-
-/** Meetful's orange, #F7931E. */
-val BrandOrange = Color(0xFFF7931E)
 
 private const val STEP_COUNT = 2
 
@@ -92,11 +87,10 @@ private fun OnboardingStepLayout(
     onSkip: () -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val dark = isSystemInDarkTheme()
     Column(
         Modifier
             .fillMaxSize()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(MaterialTheme.colorScheme.background)
             .systemBarsPadding()
             .imePadding()
     ) {
@@ -122,7 +116,7 @@ private fun OnboardingStepLayout(
                             .weight(1f)
                             .height(4.dp)
                             .clip(RoundedCornerShape(2.dp))
-                            .background(if (segment <= step) BrandOrange else MaterialTheme.colorScheme.surfaceVariant)
+                            .background(if (segment <= step) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant)
                     )
                 }
             }
@@ -136,7 +130,7 @@ private fun OnboardingStepLayout(
         ) {
             Text(
                 title,
-                style = TextStyle(fontFamily = FontFamily.Serif, fontSize = 30.sp, lineHeight = 38.sp),
+                style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.semantics { heading() },
             )
@@ -152,10 +146,6 @@ private fun OnboardingStepLayout(
         Button(
             onClick = onPrimary,
             shape = CircleShape,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = if (dark) Color.White else Color.Black,
-                contentColor = if (dark) Color.Black else Color.White,
-            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 24.dp)
@@ -194,7 +184,7 @@ private fun OnboardingNameStep(authService: AuthService, onContinue: (String) ->
             },
             singleLine = true,
             textStyle = MaterialTheme.typography.bodyLarge.copy(color = MaterialTheme.colorScheme.onSurface),
-            cursorBrush = SolidColor(BrandOrange),
+            cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
             keyboardOptions = KeyboardOptions(
                 capitalization = KeyboardCapitalization.Words,
                 autoCorrectEnabled = false,
@@ -212,10 +202,10 @@ private fun OnboardingNameStep(authService: AuthService, onContinue: (String) ->
                     modifier = Modifier
                         .heightIn(min = 52.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.surface)
+                        .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                         .border(
-                            width = if (focused) 1.5.dp else 1.dp,
-                            color = if (focused) BrandOrange else MaterialTheme.colorScheme.outlineVariant,
+                            width = 1.5.dp,
+                            color = if (focused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
                             shape = CircleShape,
                         )
                         .padding(horizontal = 22.dp),
@@ -245,14 +235,13 @@ private fun OnboardingNameStep(authService: AuthService, onContinue: (String) ->
 @Composable
 private fun ResponsePreview(name: String?, avatarUrl: String?, modifier: Modifier = Modifier) {
     val shown = name ?: "Anonymous"
-    val dark = isSystemInDarkTheme()
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 64.dp)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surface)
+            .clip(RoundedCornerShape(MeetfulRadius.card))
+            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .padding(horizontal = 16.dp)
             .clearAndSetSemantics { contentDescription = "Preview: $shown, answered yes" },
     ) {
@@ -263,17 +252,13 @@ private fun ResponsePreview(name: String?, avatarUrl: String?, modifier: Modifie
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = avatarModifier.background(
-                    if (name == null) MaterialTheme.colorScheme.surfaceVariant else BrandOrange.copy(alpha = 0.15f)
+                    if (name == null) MaterialTheme.colorScheme.surfaceVariant else MaterialTheme.colorScheme.primaryContainer
                 ),
             ) {
                 Text(
                     if (name == null) "?" else shown.take(1).uppercase(),
                     fontWeight = FontWeight.SemiBold,
-                    color = when {
-                        name == null -> MaterialTheme.colorScheme.onSurfaceVariant
-                        dark -> BrandOrange
-                        else -> Color(0xFFB25E06)
-                    },
+                    color = if (name == null) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -289,9 +274,9 @@ private fun ResponsePreview(name: String?, avatarUrl: String?, modifier: Modifie
             modifier = Modifier
                 .size(width = 44.dp, height = 34.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF34C759).copy(alpha = 0.15f)),
+                .background(MaterialTheme.colorScheme.primaryContainer),
         ) {
-            Icon(Icons.Default.Check, contentDescription = null, tint = Color(0xFF34C759))
+            Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
         }
     }
 }
@@ -330,7 +315,7 @@ private fun OnboardingCalendarStep(calendarService: CalendarService, onFinish: (
             modifier = Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(16.dp))
-                .background(MaterialTheme.colorScheme.surface)
+                .background(MaterialTheme.colorScheme.surfaceContainerLowest)
                 .padding(16.dp)
                 .clearAndSetSemantics {
                     contentDescription = "Google Calendar, $subtitle" + if (failed) ". Couldn't connect. Try again." else ""
@@ -363,12 +348,12 @@ private fun OnboardingCalendarStep(calendarService: CalendarService, onFinish: (
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .clip(CircleShape)
-                        .background(Color(0xFF34C759).copy(alpha = 0.15f))
+                        .background(MaterialTheme.colorScheme.primaryContainer)
                         .padding(horizontal = 14.dp, vertical = 8.dp),
                 ) {
-                    val green = if (isSystemInDarkTheme()) Color(0xFF73D980) else Color(0xFF1A8033)
-                    Icon(Icons.Default.Check, contentDescription = null, tint = green, modifier = Modifier.size(18.dp))
-                    Text("Connected", color = green, modifier = Modifier.padding(start = 6.dp))
+                    val pine = MaterialTheme.colorScheme.primary
+                    Icon(Icons.Default.Check, contentDescription = null, tint = pine, modifier = Modifier.size(18.dp))
+                    Text("Connected", color = pine, modifier = Modifier.padding(start = 6.dp))
                 }
                 connecting -> CircularProgressIndicator(modifier = Modifier.size(24.dp), strokeWidth = 2.dp)
                 else -> OutlinedButton(onClick = connect, shape = CircleShape) { Text("Connect") }

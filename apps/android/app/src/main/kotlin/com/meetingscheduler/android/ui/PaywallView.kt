@@ -66,7 +66,7 @@ fun PaywallView(
                         Icons.Default.Star,
                         null,
                         modifier = Modifier.size(50.dp),
-                        tint = Color(0xFFFFD700)
+                        tint = MaterialTheme.colorScheme.tertiary
                     )
 
                     Text(
@@ -254,7 +254,7 @@ fun PackageCard(
                     Text(
                         "Save 17%",
                         style = MaterialTheme.typography.bodySmall,
-                        color = Color.Green
+                        color = MaterialTheme.colorScheme.primary
                     )
                 }
             }
