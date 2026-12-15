@@ -59,6 +59,7 @@ struct AuthView: View {
             }
             .disabled(isLoading)
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.mfOnPine)
 
             Button(action: signInWithApple) {
                 HStack {
@@ -82,7 +83,7 @@ struct AuthView: View {
                 .foregroundStyle(Color.mfMuted)
                 .font(.mfCaption)
                 .padding(8)
-                .background(.background)
+                .background(Color.mfPaper)
         }
     }
 
@@ -118,7 +119,7 @@ struct AuthView: View {
     private var submitButtonContent: some View {
         if isLoading {
             ProgressView()
-                .tint(.white)
+                .tint(Color.mfOnPine)
         } else {
             Image(systemName: "arrow.right")
                 .fontWeight(.semibold)

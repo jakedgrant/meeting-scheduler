@@ -109,6 +109,7 @@ private struct CreatePollFlow: View {
                 Label("Continue", systemImage: "chevron.right")
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.mfOnPine)
             .disabled(!model.canAdvance)
         case .eventPass:
             Button { model.create() } label: {
@@ -119,6 +120,7 @@ private struct CreatePollFlow: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.mfOnPine)
             .disabled(!model.canSubmit)
         case .share:
             Button {

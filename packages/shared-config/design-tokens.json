@@ -24,14 +24,5 @@
     "on-danger": { "light": "#FFFFFF", "dark": "#15191A", "use": "Text on danger" },
     "danger-bg": { "light": "#FCE8E6", "dark": "#3B1F1D", "use": "Error banners" }
   },
-  "radius": { "field": 10, "button": 12, "card": 16 },
-  "space": {
-    "xxs": 4,
-    "xs": 8,
-    "s": 12,
-    "m": 16,
-    "l": 24,
-    "xl": 32,
-    "xxl": 48
-  }
+  "radius": { "field": 10, "button": 12, "card": 16 }
 }

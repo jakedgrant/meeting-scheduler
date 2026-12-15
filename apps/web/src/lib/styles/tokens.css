@@ -27,13 +27,6 @@
 	--mf-radius-field: 10px;
 	--mf-radius-button: 12px;
 	--mf-radius-card: 16px;
-	--mf-space-xxs: 4px;
-	--mf-space-xs: 8px;
-	--mf-space-s: 12px;
-	--mf-space-m: 16px;
-	--mf-space-l: 24px;
-	--mf-space-xl: 32px;
-	--mf-space-xxl: 48px;
 }
 
 @media (prefers-color-scheme: dark) {

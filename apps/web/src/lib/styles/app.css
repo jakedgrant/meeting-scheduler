@@ -1,7 +1,9 @@
 /*
- * Meetful's shared look on the web: the base type and colors, and the buttons, fields, cards and
- * chips every page uses. Colors come from tokens.css, which scripts/generate-design-tokens.mjs
- * writes; use a --mf-* variable here and in pages rather than a hex code.
+ * Meetful's shared look on the web: the base type and colors, element defaults for fields, and
+ * .btn, .card and .chip for pages to build on. Some pages still style their own buttons and
+ * cards in scoped styles from the same tokens. Colors come from tokens.css, which
+ * scripts/generate-design-tokens.mjs writes; use a --mf-* variable here and in pages rather
+ * than a hex code.
  */
 @import './tokens.css';
 

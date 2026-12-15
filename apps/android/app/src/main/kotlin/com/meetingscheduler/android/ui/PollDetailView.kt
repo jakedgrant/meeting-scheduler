@@ -28,6 +28,7 @@ import com.meetingscheduler.android.models.*
 import com.meetingscheduler.android.services.CalendarService
 import com.meetingscheduler.android.services.CalendarSource
 import com.meetingscheduler.android.services.PollService
+import com.meetingscheduler.android.ui.theme.MeetfulRadius
 import com.meetingscheduler.android.ui.theme.MeetfulTheme
 import kotlinx.datetime.Instant
 import java.text.SimpleDateFormat
@@ -688,7 +689,7 @@ private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String
  */
 @Composable
 fun ResponseCount(count: Int, outcome: ResponseOutcome) {
-    val circle = Modifier.size(28.dp)
+    val circle = Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
     val foregroundColor = when (outcome) {
         is ResponseOutcome.Answered -> outcome.status.onTint()
         ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.onSurfaceVariant
@@ -696,7 +697,7 @@ fun ResponseCount(count: Int, outcome: ResponseOutcome) {
 
     Box(
         modifier = when (outcome) {
-            is ResponseOutcome.Answered -> circle.background(outcome.status.tint(), CircleShape)
+            is ResponseOutcome.Answered -> circle.background(outcome.status.tint(), RoundedCornerShape(50))
             ResponseOutcome.NoResponse -> circle.dashedOutline(MeetfulTheme.colors.no)
         },
         contentAlignment = Alignment.Center
@@ -704,8 +705,9 @@ fun ResponseCount(count: Int, outcome: ResponseOutcome) {
         Text(
             "$count",
             style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = foregroundColor
+            fontWeight = FontWeight.SemiBold,
+            color = foregroundColor,
+            modifier = Modifier.padding(horizontal = 4.dp)
         )
     }
 }
@@ -757,7 +759,7 @@ fun FinalDateDisplay(event: FinalCalendarEvent) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(MeetfulRadius.card))
                 .padding(20.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {

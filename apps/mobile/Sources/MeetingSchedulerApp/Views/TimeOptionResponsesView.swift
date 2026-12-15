@@ -129,7 +129,7 @@ struct TimeOptionResponsesView: View {
                 }
             } header: {
                 HStack {
-                    ResponseCount(symbol: outcome.symbolName, outcome: outcome)
+                    ResponseCount(iconFor: outcome)
                     title(items.count)
                 }
                 .foregroundStyle(Color.mfInk)

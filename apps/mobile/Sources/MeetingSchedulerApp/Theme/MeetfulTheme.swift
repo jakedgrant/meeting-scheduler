@@ -35,7 +35,10 @@ enum MeetfulFonts {
                 assertionFailure("Missing bundled font \(name).ttf")
                 continue
             }
-            CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
+            var error: Unmanaged<CFError>?
+            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
+                assertionFailure("Couldn't register \(name).ttf: \(String(describing: error?.takeRetainedValue()))")
+            }
         }
     }()
 
@@ -54,6 +57,9 @@ enum MeetfulFonts {
     }
 
     /// Navigation titles in Bricolage Grotesque. The bar itself stays the system's.
+    ///
+    /// The fonts are sized for the text size at launch: UIKit appearance fonts don't rescale, so
+    /// a text-size change made while the app runs reaches the titles at the next launch.
     @MainActor
     static func applyNavigationBarAppearance() {
         let appearance = UINavigationBar.appearance()

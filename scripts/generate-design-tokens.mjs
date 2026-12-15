@@ -1,6 +1,7 @@
-// Writes each platform's colors, radii and spacing from packages/shared-config/design-tokens.json,
+// Writes each platform's colors and corner radii from packages/shared-config/design-tokens.json,
 // so a change to a Meetful color lands on web, iPhone and Android at once and nobody types a
-// hex code by hand.
+// hex code by hand. The favicon and the logo mark are fixed brand art in the light colors; the
+// web Logo component reads them from the token file, and favicon.svg repeats them.
 //
 //   node scripts/generate-design-tokens.mjs           rewrite the files
 //   node scripts/generate-design-tokens.mjs --check   fail if any is stale
@@ -19,7 +20,6 @@ const colors = Object.entries(tokens.color).map(([name, value]) => {
 	return { name, ...value };
 });
 const radii = Object.entries(tokens.radius);
-const spaces = Object.entries(tokens.space);
 
 const camel = (name, first = false) =>
 	name.split('-').map((word, i) => (i === 0 && !first ? word : word[0].toUpperCase() + word.slice(1))).join('');
@@ -32,7 +32,6 @@ function css() {
 	color-scheme: light dark;
 ${block('light', '\t')}
 ${radii.map(([name, px]) => `\t--mf-radius-${name}: ${px}px;`).join('\n')}
-${spaces.map(([name, px]) => `\t--mf-space-${name}: ${px}px;`).join('\n')}
 }
 
 @media (prefers-color-scheme: dark) {
@@ -74,10 +73,6 @@ enum MeetfulRadius {
 ${radii.map(([name, px]) => `    static let ${camel(name)}: CGFloat = ${px}`).join('\n')}
 }
 
-/// The spacing scale, in points.
-enum MeetfulSpace {
-${spaces.map(([name, px]) => `    static let ${name}: CGFloat = ${px}`).join('\n')}
-}
 `;
 }
 
@@ -125,9 +120,6 @@ ${radii.map(([name, px]) => `    val ${camel(name)} = ${px}.dp`).join('\n')}
 }
 
 /** The spacing scale. */
-object MeetfulSpace {
-${spaces.map(([name, px]) => `    val ${name} = ${px}.dp`).join('\n')}
-}
 `;
 }
 

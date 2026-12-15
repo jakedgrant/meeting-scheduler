@@ -14,7 +14,6 @@ struct MagicLinkSentView: View {
 
             Text("Check your email")
                 .font(.mfTitle)
-                .fontWeight(.bold)
 
             Text("We've sent a sign-in link to **\(email)**")
                 .foregroundStyle(Color.mfMuted)

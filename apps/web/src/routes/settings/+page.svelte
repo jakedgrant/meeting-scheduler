@@ -348,7 +348,7 @@
 		background: var(--mf-pine);
 		color: var(--mf-on-pine);
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-button);
 		font-size: 1rem;
 		cursor: pointer;
 		transition: background 0.2s;

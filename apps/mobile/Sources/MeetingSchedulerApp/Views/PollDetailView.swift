@@ -273,6 +273,7 @@ private struct PollDetailScreen: View {
         .accessibilityLabel(Text(title))
         // Prominent, so the bar draws it in the accent tint.
         .buttonStyle(.borderedProminent)
+        .foregroundStyle(Color.mfOnPine)
         .disabled(!model.canSave)
     }
 
@@ -624,7 +625,7 @@ struct FinalDateDisplay: View {
             .foregroundStyle(Color.mfOnPine)
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.mfPine, in: RoundedRectangle(cornerRadius: 20))
+            .background(Color.mfPine, in: RoundedRectangle(cornerRadius: MeetfulRadius.card))
         }
         .alert("Add to Calendar", isPresented: $showAddToCalendarAlert) {
             Button("Add Event", role: nil, action: onAdd)
@@ -738,24 +739,28 @@ struct ResponseCount: View {
     private let label: Text
     let outcome: ResponseOutcome
 
+    @ScaledMetric(relativeTo: .caption) private var diameter = 24.0
+
     init(count: Int, outcome: ResponseOutcome) {
         self.label = Text("\(count)").font(.mfCaption).fontWeight(.semibold)
         self.outcome = outcome
     }
 
-    init(symbol: String, outcome: ResponseOutcome) {
-        self.label = Text(Image(systemName: symbol)).font(.system(size: 11, weight: .bold))
+    /// The outcome's own icon in place of a count.
+    init(iconFor outcome: ResponseOutcome) {
+        self.label = Text(Image(systemName: outcome.symbolName)).font(.caption2.weight(.bold))
         self.outcome = outcome
     }
 
     var body: some View {
         label
-            .frame(width: 24, height: 24)
+            .padding(.horizontal, 4)
+            .frame(minWidth: diameter, minHeight: diameter)
             .foregroundStyle(foreground)
             .background {
                 switch outcome {
-                case .answered(let status): Circle().fill(status.tint)
-                case .noResponse: Circle().strokeBorder(Color.mfNo, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
+                case .answered(let status): Capsule().fill(status.tint)
+                case .noResponse: Capsule().strokeBorder(Color.mfNo, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
                 }
             }
     }

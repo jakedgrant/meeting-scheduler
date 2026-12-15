@@ -103,7 +103,7 @@ struct OnboardingResponsePreview: View {
                 .font(.mfBody.weight(.semibold))
                 .foregroundStyle(Color.mfPine)
                 .frame(width: 44, height: 34)
-                .background(Color.mfPineTint, in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.mfPineTint, in: RoundedRectangle(cornerRadius: MeetfulRadius.button))
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: rowHeight)

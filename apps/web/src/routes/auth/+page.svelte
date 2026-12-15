@@ -209,6 +209,18 @@
 		color: #1f1f1f;
 	}
 
+	@media (prefers-color-scheme: dark) {
+		.oauth-button.google {
+			background: #131314;
+			border-color: #8e918f;
+			color: #e3e3e3;
+		}
+
+		.oauth-button.google:hover:not(:disabled) {
+			background: #1f1f20;
+		}
+	}
+
 	.oauth-button.apple {
 		background: black;
 		color: white;

@@ -1,19 +1,25 @@
 <script lang="ts">
-	/** The Meetful mark: a week of days, with the marigold one most people can make. */
+	import { designTokens } from '$lib/design-tokens';
+
+	/**
+	 * The Meetful mark: a week of days, with the marigold one most people can make. It keeps its
+	 * light colors in dark mode, like the iOS and Android marks.
+	 */
 	let { size = 32, wordmark = true }: { size?: number; wordmark?: boolean } = $props();
+	const { pine, 'pine-tint': pineTint, marigold } = designTokens.color;
 </script>
 
 <span class="logo">
 	<svg width={size} height={size} viewBox="0 0 56 56" aria-hidden="true">
-		<rect width="56" height="56" rx="16" fill="#1F5D50" />
-		<g fill="#E3EFEB">
+		<rect width="56" height="56" rx="16" fill={pine.light} />
+		<g fill={pineTint.light}>
 			<circle cx="17" cy="21" r="4" />
 			<circle cx="28" cy="21" r="4" />
 			<circle cx="39" cy="21" r="4" />
 			<circle cx="17" cy="35" r="4" />
 			<circle cx="39" cy="35" r="4" />
 		</g>
-		<circle cx="28" cy="35" r="7" fill="#F4B740" />
+		<circle cx="28" cy="35" r="7" fill={marigold.light} />
 	</svg>
 	{#if wordmark}<span class="wordmark">Meetful</span>{:else}<span class="visually-hidden">Meetful</span>{/if}
 </span>

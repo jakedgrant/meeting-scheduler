@@ -273,7 +273,7 @@ private fun ResponsePreview(name: String?, avatarUrl: String?, modifier: Modifie
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .size(width = 44.dp, height = 34.dp)
-                .clip(RoundedCornerShape(8.dp))
+                .clip(RoundedCornerShape(MeetfulRadius.button))
                 .background(MaterialTheme.colorScheme.primaryContainer),
         ) {
             Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)

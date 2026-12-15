@@ -18,7 +18,7 @@ struct CapsuleTextField<ButtonContent: View>: View {
                     buttonContent()
                         .frame(width: 36, height: 36)
                         .background(.tint)
-                        .foregroundStyle(.white)
+                        .foregroundStyle(Color.mfOnPine)
                         .clipShape(Circle())
                 }
                 .padding(4)

@@ -130,6 +130,7 @@ struct TimeOptionsStep: View {
                 }
             }
             .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color.mfOnPine)
         }
         .padding(.vertical, 8)
     }

@@ -127,7 +127,7 @@
 	.leave-button {
 		padding: 0.5rem 1rem;
 		border: 1px solid var(--mf-danger);
-		border-radius: 6px;
+		border-radius: var(--mf-radius-button);
 		background: var(--mf-card);
 		color: var(--mf-danger);
 		font-size: 0.875rem;

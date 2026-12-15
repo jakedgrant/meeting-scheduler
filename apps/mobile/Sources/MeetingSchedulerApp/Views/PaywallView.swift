@@ -53,7 +53,6 @@ struct PaywallView: View {
 
             Text("Upgrade to Pro")
                 .font(.mfDisplay)
-                .fontWeight(.bold)
 
             Text("Unlock unlimited polls and premium features")
                 .foregroundStyle(Color.mfMuted)
