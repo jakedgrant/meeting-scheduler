@@ -57,8 +57,8 @@ struct AuthView: View {
                 .frame(maxWidth: .infinity)
                 .padding(8)
             }
-            .disabled(isLoading)
             .meetfulProminentButton()
+            .disabled(isLoading)
 
             Button(action: signInWithApple) {
                 HStack {

@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// Meetful's type: Bricolage Grotesque for titles and Inter for everything else, each tied to a
-/// system text style so it grows with the reader's text size. Colors, radii and spacing are in
+/// system text style so it grows with the reader's text size. Colors and radii are in
 /// MeetfulTokens.generated.swift.
 extension Font {
     /// Screen titles. Bricolage Grotesque 800, 32 on 38.
@@ -36,8 +36,10 @@ enum MeetfulFonts {
                 continue
             }
             var error: Unmanaged<CFError>?
-            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error) {
-                assertionFailure("Couldn't register \(name).ttf: \(String(describing: error?.takeRetainedValue()))")
+            if !CTFontManagerRegisterFontsForURL(url as CFURL, .process, &error),
+               let error = error?.takeRetainedValue(),
+               CFErrorGetCode(error) != CTFontManagerError.alreadyRegistered.rawValue {
+                assertionFailure("Couldn't register \(name).ttf: \(error)")
             }
         }
     }()
