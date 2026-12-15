@@ -2,6 +2,13 @@ package com.meetingscheduler.android.models
 
 /** The lines the poll screen's header and Results tab show about who has answered. */
 object PollResultsText {
+    /** How many ranked options the Results tab shows before folding the rest behind a disclosure. */
+    const val LEADING_OPTION_COUNT = 4
+
+    /** The disclosure under the leading results: "Show 3 more", or "Show fewer" once open. */
+    fun moreOptionsLabel(hiddenCount: Int, expanded: Boolean): String =
+        if (expanded) "Show fewer" else "Show $hiddenCount more"
+
     /**
      * "Still waiting on Sam and Priya", for the participants who have not sent answers. Past three
      * names the rest are counted, so the line stays short. Null once everyone has answered.

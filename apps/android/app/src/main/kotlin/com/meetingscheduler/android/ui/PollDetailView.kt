@@ -67,6 +67,8 @@ fun PollDetailView(
     var chosenTab by rememberSaveable(model) { mutableStateOf<PollTab?>(null) }
     // The host reopened the ranked days to pick another.
     var isChangingDay by rememberSaveable(model) { mutableStateOf(false) }
+    // Whether the Results tab shows the options past the leading few.
+    var showsMoreResults by rememberSaveable(model) { mutableStateOf(false) }
 
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
@@ -312,7 +314,10 @@ fun PollDetailView(
                     }
                     val best = model.bestOptionId
                     val canPick = model.canPickDay && (finalEvent == null || isChangingDay)
-                    items(model.rankedTimeOptions, key = { it.id }) { option ->
+                    val ranked = model.rankedTimeOptions
+                    val leading = ranked.take(PollResultsText.LEADING_OPTION_COUNT)
+                    val rest = ranked.drop(PollResultsText.LEADING_OPTION_COUNT)
+                    val resultRow: @Composable (PollTimeOption) -> Unit = { option ->
                         PollResultRow(
                             option = option,
                             pollTimeZone = poll.timezone,
@@ -327,6 +332,17 @@ fun PollDetailView(
                                 onNavigateToResponses(option.id)
                             },
                         )
+                    }
+                    items(leading, key = { it.id }) { resultRow(it) }
+                    if (rest.isNotEmpty()) {
+                        item(key = "more-results") {
+                            MoreResultsToggle(
+                                hiddenCount = rest.size,
+                                expanded = showsMoreResults,
+                                onToggle = { showsMoreResults = !showsMoreResults }
+                            )
+                        }
+                        if (showsMoreResults) items(rest, key = { it.id }) { resultRow(it) }
                     }
 
                     // Nudging people to answer only helps while the poll still takes answers.

@@ -41,6 +41,14 @@ export function yesNamesByOption(
 	return names
 }
 
+/** How many ranked options the Results tab shows before folding the rest behind a disclosure. */
+export const LEADING_OPTION_COUNT = 4
+
+/** The disclosure under the leading results: "Show 3 more", or "Show fewer" once open. */
+export function moreOptionsLabel(hiddenCount: number, expanded: boolean): string {
+	return expanded ? 'Show fewer' : `Show ${hiddenCount} more`
+}
+
 /** "6 yes · 1 maybe · 0 no". */
 export function countsLabel(summary: ResponseSummary): string {
 	return `${summary.available} yes · ${summary.maybe} maybe · ${summary.unavailable} no`

@@ -23,6 +23,12 @@ struct PollResultsTextTests {
         #expect(PollResultsText.waitingLine(people, locale: Locale(identifier: "en_US")) == "Still waiting on A, B, and 3 others")
     }
 
+    @Test func theDisclosureNamesHowManyOptionsItHides() {
+        #expect(PollResultsText.leadingOptionCount == 4)
+        #expect(PollResultsText.moreOptionsLabel(hiddenCount: 3, isExpanded: false) == "Show 3 more")
+        #expect(PollResultsText.moreOptionsLabel(hiddenCount: 3, isExpanded: true) == "Show fewer")
+    }
+
     @Test func theAnsweredCountCountsSentAnswers() {
         let people = [person("Dana", answered: true), person("Sam", answered: false), person("Priya", answered: true)]
         #expect(PollResultsText.answeredLabel(people) == "2 of 3 answered")

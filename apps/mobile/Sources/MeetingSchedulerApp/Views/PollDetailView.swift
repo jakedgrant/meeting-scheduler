@@ -35,6 +35,8 @@ private struct PollDetailScreen: View {
     @State private var chosenTab: PollTab?
     /// The host reopened the results to pick another day.
     @State private var isChangingDay = false
+    /// Whether the Results tab shows the options past the leading few.
+    @State private var showsMoreResults = false
     @Environment(\.dismiss) private var dismiss
 
     init(model: PollDetailModel) {
@@ -431,7 +433,8 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// Every option, best first. The best day stands out in marigold; the host picks the day here.
+    /// The options best first: the leading few, then the rest behind a disclosure. The best day
+    /// stands out in marigold; the host picks the day here.
     @ViewBuilder
     private func resultsSection(_ poll: Poll) -> some View {
         let canPick = model.canPickDay && (model.finalEvent == nil || isChangingDay)
@@ -443,38 +446,79 @@ private struct PollDetailScreen: View {
             }
         }
         let ranked = model.rankedTimeOptions
+        let leading = Array(ranked.prefix(PollResultsText.leadingOptionCount))
+        let rest = Array(ranked.dropFirst(PollResultsText.leadingOptionCount))
         let bestId = model.bestOptionId
-        ForEach(Array(ranked.enumerated()), id: \.element.id) { index, option in
-            let isBest = option.id == bestId
+        ForEach(leading) { option in
+            resultSection(option, poll: poll, isBest: option.id == bestId, canPick: canPick,
+                          isFirst: option.id == ranked.first?.id, isLast: option.id == ranked.last?.id)
+        }
+        if !rest.isEmpty {
             Section {
-                PollResultRow(
-                    option: option,
-                    pollTimeZone: poll.timezone,
-                    now: model.now,
-                    summary: model.responseSummary(for: option.id),
-                    isBest: isBest,
-                    yesNames: isBest ? model.yesNames(for: option.id) : [],
-                    onPick: canPick ? {
-                        finalTimeOption = option
-                        showSelectFinalDateAlert = true
-                    } : nil,
-                    isPickDisabled: !model.canMutatePoll,
-                    onShowResponses: { selectedTimeOption = option }
-                )
-                .listRowBackground(
-                    RoundedRectangle(cornerRadius: MeetfulRadius.card)
-                        .fill(Color.mfCard)
-                        .strokeBorder(isBest ? Color.mfMarigold : Color.clear, lineWidth: 2)
-                )
-            } header: {
-                if index == 0 { Text("Best first") }
+                Button {
+                    withAnimation { showsMoreResults.toggle() }
+                } label: {
+                    HStack {
+                        Text(PollResultsText.moreOptionsLabel(hiddenCount: rest.count, isExpanded: showsMoreResults))
+                        Spacer()
+                        Image(systemName: "chevron.right")
+                            .rotationEffect(.degrees(showsMoreResults ? 90 : 0))
+                            .accessibilityHidden(true)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .accessibilityValue(showsMoreResults ? Text("Expanded") : Text("Collapsed"))
             } footer: {
-                // Nudging people to answer only helps while the poll still takes answers.
-                if index == ranked.count - 1, model.acceptsResponses,
-                   let waiting = PollResultsText.waitingLine(model.participants) {
-                    Text(waiting)
+                // The disclosure ends the list while it is closed, so it carries the waiting line.
+                if !showsMoreResults { waitingFooter }
+            }
+            if showsMoreResults {
+                ForEach(rest) { option in
+                    resultSection(option, poll: poll, isBest: option.id == bestId, canPick: canPick,
+                                  isFirst: option.id == ranked.first?.id, isLast: option.id == ranked.last?.id)
                 }
             }
+        }
+    }
+
+    /// One ranked option as its own card: the first carries the "Best first" header, the last the
+    /// waiting line.
+    private func resultSection(
+        _ option: PollTimeOption, poll: Poll, isBest: Bool, canPick: Bool, isFirst: Bool, isLast: Bool
+    ) -> some View {
+        Section {
+            PollResultRow(
+                option: option,
+                pollTimeZone: poll.timezone,
+                now: model.now,
+                summary: model.responseSummary(for: option.id),
+                isBest: isBest,
+                yesNames: isBest ? model.yesNames(for: option.id) : [],
+                onPick: canPick ? {
+                    finalTimeOption = option
+                    showSelectFinalDateAlert = true
+                } : nil,
+                isPickDisabled: !model.canMutatePoll,
+                onShowResponses: { selectedTimeOption = option }
+            )
+            .listRowBackground(
+                RoundedRectangle(cornerRadius: MeetfulRadius.card)
+                    .fill(Color.mfCard)
+                    .strokeBorder(isBest ? Color.mfMarigold : Color.clear, lineWidth: 2)
+            )
+        } header: {
+            if isFirst { Text("Best first") }
+        } footer: {
+            if isLast { waitingFooter }
+        }
+    }
+
+    /// "Still waiting on Sam and Priya" under whatever ends the results. Nudging people to answer
+    /// only helps while the poll still takes answers.
+    @ViewBuilder
+    private var waitingFooter: some View {
+        if model.acceptsResponses, let waiting = PollResultsText.waitingLine(model.participants) {
+            Text(waiting)
         }
     }
 
