@@ -72,7 +72,6 @@ ${colors.map(c => `    /// ${c.use}.\n    static var mf${camel(c.name, true)}: C
 enum MeetfulRadius {
 ${radii.map(([name, px]) => `    static let ${camel(name)}: CGFloat = ${px}`).join('\n')}
 }
-
 `;
 }
 
@@ -118,8 +117,6 @@ ${scheme('dark')}
 object MeetfulRadius {
 ${radii.map(([name, px]) => `    val ${camel(name)} = ${px}.dp`).join('\n')}
 }
-
-/** The spacing scale. */
 `;
 }
 

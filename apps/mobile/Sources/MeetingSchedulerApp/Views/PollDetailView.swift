@@ -272,8 +272,7 @@ private struct PollDetailScreen: View {
         }
         .accessibilityLabel(Text(title))
         // Prominent, so the bar draws it in the accent tint.
-        .buttonStyle(.borderedProminent)
-        .foregroundStyle(Color.mfOnPine)
+        .meetfulProminentButton()
         .disabled(!model.canSave)
     }
 
@@ -605,17 +604,14 @@ struct FinalDateDisplay: View {
 
             // The day picked: pine, with the marigold dot for the day that works.
             VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Circle()
                         .fill(Color.mfMarigold)
                         .frame(width: 10, height: 10)
                         .accessibilityHidden(true)
-                    Text("It's set")
-                        .font(.mfSubheadline)
-                        .fontWeight(.semibold)
+                    Text(event.allDayDate?.pickerDate() ?? event.start, style: .date)
+                        .font(.mfTitle)
                 }
-                Text(event.allDayDate?.pickerDate() ?? event.start, style: .date)
-                    .font(.mfTitle)
 
                 if event.allDayDate == nil {
                     Text("\(event.start, style: .time) - \(event.end, style: .time)")

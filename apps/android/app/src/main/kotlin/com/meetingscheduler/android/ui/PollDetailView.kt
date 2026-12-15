@@ -712,6 +712,20 @@ fun ResponseCount(count: Int, outcome: ResponseOutcome) {
     }
 }
 
+/** An outcome's icon in a circle of its color, beside a heading that names the outcome. */
+@Composable
+fun ResponseIcon(outcome: ResponseOutcome) {
+    val circle = Modifier.size(24.dp).clearAndSetSemantics {}
+    when (outcome) {
+        is ResponseOutcome.Answered -> Box(circle.background(outcome.status.tint(), CircleShape), contentAlignment = Alignment.Center) {
+            Icon(outcome.status.icon, null, Modifier.size(14.dp), tint = outcome.status.onTint())
+        }
+        ResponseOutcome.NoResponse -> Box(circle.dashedOutline(MeetfulTheme.colors.no), contentAlignment = Alignment.Center) {
+            Icon(Icons.Default.Remove, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
 @Composable
 fun FinalDateDisplay(event: FinalCalendarEvent) {
     val context = LocalContext.current
@@ -764,18 +778,17 @@ fun FinalDateDisplay(event: FinalCalendarEvent) {
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             val onPine = MaterialTheme.colorScheme.onPrimary
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text("It's set", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = onPine)
-            }
             val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
                 .apply { timeZone = PollDates.displayZone(event.isAllDay, event.pollTimeZone) }
-            Text(
-                dateFormat.format(Date.from(event.start.toJavaInstant())),
-                style = MaterialTheme.typography.titleLarge,
-                color = onPine
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    dateFormat.format(Date.from(event.start.toJavaInstant())),
+                    style = MaterialTheme.typography.titleLarge,
+                    color = onPine
+                )
+            }
 
             if (!event.isAllDay) {
                 val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())

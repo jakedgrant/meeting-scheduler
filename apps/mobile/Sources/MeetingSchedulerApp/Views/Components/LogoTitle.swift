@@ -36,8 +36,6 @@ struct LogoTitle: View {
             Text("Meetful")
                 .font(.mfDisplay)
         }
-        .accessibilityElement(children: .combine)
-        .accessibilityAddTraits(.isHeader)
     }
 }
 

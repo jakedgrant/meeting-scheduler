@@ -58,8 +58,7 @@ struct AuthView: View {
                 .padding(8)
             }
             .disabled(isLoading)
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color.mfOnPine)
+            .meetfulProminentButton()
 
             Button(action: signInWithApple) {
                 HStack {

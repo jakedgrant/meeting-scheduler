@@ -108,8 +108,7 @@ private struct CreatePollFlow: View {
             Button(action: model.advance) {
                 Label("Continue", systemImage: "chevron.right")
             }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color.mfOnPine)
+            .meetfulProminentButton()
             .disabled(!model.canAdvance)
         case .eventPass:
             Button { model.create() } label: {
@@ -119,8 +118,7 @@ private struct CreatePollFlow: View {
                     Label(model.mustResolvePending ? "Retry Creation" : "Create Poll", systemImage: "checkmark")
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color.mfOnPine)
+            .meetfulProminentButton()
             .disabled(!model.canSubmit)
         case .share:
             Button {

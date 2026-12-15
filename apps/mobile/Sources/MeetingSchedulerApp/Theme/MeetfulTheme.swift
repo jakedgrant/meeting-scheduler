@@ -83,11 +83,25 @@ enum MeetfulFonts {
 }
 
 extension View {
+    /// The bordered prominent style with its label in on-pine, readable on the pine tint in light
+    /// and dark. A disabled button keeps a muted label on the system's gray fill.
+    func meetfulProminentButton() -> some View {
+        buttonStyle(.borderedProminent).modifier(OnPineLabel())
+    }
+
     /// Paper behind this screen and its lists and forms, in place of the system's white and
     /// grouped gray. Apply it to each screen's root inside its navigation stack.
     func meetfulBackground() -> some View {
         scrollContentBackground(.hidden)
             .containerBackground(Color.mfPaper, for: .navigation)
             .background(Color.mfPaper)
+    }
+}
+
+private struct OnPineLabel: ViewModifier {
+    @Environment(\.isEnabled) private var isEnabled
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(isEnabled ? Color.mfOnPine : Color.mfMuted)
     }
 }

@@ -138,7 +138,7 @@
 
 <div class="dashboard">
 	<header>
-		<a class="logo" href="/polls"><Logo /></a>
+		<div class="logo"><Logo /></div>
 		<div class="user-menu">
 			<span>{$profile?.display_name || $user?.email}</span>
 			<a href="/settings" class="btn quiet">Settings</a>
@@ -254,10 +254,6 @@
 		flex-wrap: wrap;
 		padding: 0.75rem 2rem;
 		border-bottom: 1px solid var(--mf-line);
-	}
-
-	.logo {
-		text-decoration: none;
 	}
 
 	.user-menu {

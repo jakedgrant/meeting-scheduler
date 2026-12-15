@@ -119,4 +119,3 @@ enum MeetfulRadius {
     static let button: CGFloat = 12
     static let card: CGFloat = 16
 }
-

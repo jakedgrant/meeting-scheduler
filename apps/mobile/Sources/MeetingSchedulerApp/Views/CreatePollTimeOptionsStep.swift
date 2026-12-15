@@ -129,8 +129,7 @@ struct TimeOptionsStep: View {
                     Text("Add Date Range")
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color.mfOnPine)
+            .meetfulProminentButton()
         }
         .padding(.vertical, 8)
     }

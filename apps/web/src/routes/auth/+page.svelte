@@ -81,11 +81,11 @@
 		<p class="subtitle">Find the perfect meeting time for everyone</p>
 
 		{#if errorMessage}
-			<div class="error" role="alert">{errorMessage}</div>
+			<div class="error">{errorMessage}</div>
 		{/if}
 
 		{#if successMessage}
-			<div class="success" role="status">{successMessage}</div>
+			<div class="success">{successMessage}</div>
 		{/if}
 
 		<div class="oauth-buttons">
@@ -106,7 +106,6 @@
 				type="email"
 				bind:value={email}
 				placeholder="Enter your email"
-				aria-label="Email"
 				disabled={loading}
 			/>
 			<button type="submit" class="btn primary" disabled={loading}>

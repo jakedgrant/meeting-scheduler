@@ -114,5 +114,3 @@ object MeetfulRadius {
     val button = 12.dp
     val card = 16.dp
 }
-
-/** The spacing scale. */

@@ -3,7 +3,8 @@
 
 	/**
 	 * The Meetful mark: a week of days, with the marigold one most people can make. It keeps its
-	 * light colors in dark mode, like the iOS and Android marks.
+	 * light colors in dark mode, like the iOS and Android marks. Without the wordmark it is
+	 * decorative, for beside a heading that already names Meetful.
 	 */
 	let { size = 32, wordmark = true }: { size?: number; wordmark?: boolean } = $props();
 	const { pine, 'pine-tint': pineTint, marigold } = designTokens.color;
@@ -21,7 +22,7 @@
 		</g>
 		<circle cx="28" cy="35" r="7" fill={marigold.light} />
 	</svg>
-	{#if wordmark}<span class="wordmark">Meetful</span>{:else}<span class="visually-hidden">Meetful</span>{/if}
+	{#if wordmark}<span class="wordmark">Meetful</span>{/if}
 </span>
 
 <style>

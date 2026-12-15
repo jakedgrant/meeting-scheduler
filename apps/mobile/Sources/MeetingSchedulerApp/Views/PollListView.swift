@@ -118,8 +118,7 @@ struct PollListView: View {
             Button("Create Poll") {
                 handleCreatePoll()
             }
-            .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color.mfOnPine)
+            .meetfulProminentButton()
         }
     }
 

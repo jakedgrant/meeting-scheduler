@@ -348,7 +348,7 @@ val AvailabilityStatus.answerLabel: String
         AvailabilityStatus.UNAVAILABLE -> "No"
     }
 
-private val AvailabilityStatus.icon: ImageVector
+val AvailabilityStatus.icon: ImageVector
     get() = when (this) {
         AvailabilityStatus.AVAILABLE -> Icons.Default.Check
         AvailabilityStatus.MAYBE -> Icons.Default.QuestionMark

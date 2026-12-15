@@ -138,7 +138,7 @@ fun TimeOptionResponsesView(
     }
 }
 
-/** One answer's group under its count and title, left out when nobody gave that answer. */
+/** One answer's group under a "Title (n)" header, left out when nobody gave that answer. */
 private fun LazyListScope.responseGroup(
     items: List<ResponseItem>,
     outcome: ResponseOutcome,
@@ -149,9 +149,9 @@ private fun LazyListScope.responseGroup(
     item {
         if (spacedAbove) Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            ResponseCount(items.size, outcome)
+            ResponseIcon(outcome)
             Spacer(Modifier.width(8.dp))
-            Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
+            Text("$title (${items.size})", style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface)
         }
     }
     items(items) { item ->

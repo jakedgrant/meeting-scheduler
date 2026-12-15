@@ -138,8 +138,7 @@ struct DeadlineStep: View {
 
         if calendar.isDate(dueDate.wrappedValue, inSameDayAs: target) {
             Button(title) { model.dueDate = target }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Color.mfOnPine)
+                .meetfulProminentButton()
                 .buttonBorderShape(.capsule)
                 .fontWeight(.semibold)
                 .accessibilityAddTraits(.isSelected)
