@@ -120,8 +120,7 @@ body {
 }
 
 .btn.primary,
-.btn.quiet,
-.btn.danger {
+.btn.quiet {
 	border-color: transparent;
 }
 
@@ -153,16 +152,6 @@ body {
 
 .btn.quiet:hover:not(:disabled) {
 	background: var(--mf-pine-tint);
-}
-
-.btn.danger {
-	background: var(--mf-danger);
-	color: var(--mf-on-danger);
-}
-
-.btn.danger:hover:not(:disabled) {
-	filter: brightness(0.92);
-	color: var(--mf-on-danger);
 }
 
 .btn:disabled {

@@ -25,8 +25,8 @@ extension Font {
 }
 
 enum MeetfulFonts {
-    static let displayFamily = "Bricolage Grotesque"
-    static let textFamily = "Inter"
+    private static let displayFamily = "Bricolage Grotesque"
+    private static let textFamily = "Inter"
 
     /// Registers the bundled fonts with this process once, the first time any Meetful font is used.
     private static let registration: Void = {
@@ -39,8 +39,7 @@ enum MeetfulFonts {
         }
     }()
 
-    /// Call before UIKit reads a Meetful font, such as for navigation bar appearance.
-    static func register() {
+    private static func register() {
         _ = registration
     }
 
@@ -78,8 +77,8 @@ enum MeetfulFonts {
 }
 
 extension View {
-    /// Paper behind every screen, list and form below this view, in place of the system's white
-    /// and grouped gray. Sheets present their own containers, so each sheet applies it too.
+    /// Paper behind this screen and its lists and forms, in place of the system's white and
+    /// grouped gray. Apply it to each screen's root inside its navigation stack.
     func meetfulBackground() -> some View {
         scrollContentBackground(.hidden)
             .containerBackground(Color.mfPaper, for: .navigation)
