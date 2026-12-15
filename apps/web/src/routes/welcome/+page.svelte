@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
 	import { onDestroy, onMount, tick } from 'svelte';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/stores';
@@ -192,12 +193,7 @@
 
 <div class="welcome">
 	<header class="brand">
-		<svg class="brand-mark" viewBox="0 0 40 40" aria-hidden="true">
-			<rect x="2" y="4" width="32" height="30" rx="8" fill="var(--brand)" />
-			<circle cx="30" cy="30" r="8.5" fill="var(--brand)" stroke="var(--card)" stroke-width="3" />
-			<path d="M26.5 30.2l2.4 2.4 4.6-4.8" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" />
-		</svg>
-		<span class="brand-name">Meetful</span>
+		<Logo size={40} />
 	</header>
 
 	{#if !ready}
@@ -324,51 +320,15 @@
 
 <style>
 	.welcome {
-		--brand: #f7931e;
-		--brand-strong: #c2650a;
-		--brand-tint: #fde9d2;
-		--page: #f5f5f7;
-		--card: #ffffff;
-		--text: #111111;
-		--text-secondary: #6b6b70;
-		--separator: #e3e3e8;
-		--track: #e6e6eb;
-		--surface: #f3f3f6;
-		--success: #1f8a3b;
-		--success-tint: #e3f6e7;
-		--danger: #c62828;
-		--primary-fill: #111111;
-		--primary-text: #ffffff;
-		--serif: ui-serif, 'New York', 'Iowan Old Style', Charter, 'Source Serif Pro', Georgia, serif;
-
 		min-height: 100vh;
 		min-height: 100dvh;
 		box-sizing: border-box;
 		padding: 40px 16px 48px;
-		background: var(--page);
-		color: var(--text);
+		background: var(--mf-paper);
+		color: var(--mf-ink);
 		display: flex;
 		flex-direction: column;
 		align-items: center;
-	}
-
-	@media (prefers-color-scheme: dark) {
-		.welcome {
-			--brand-strong: #ffb366;
-			--brand-tint: #4a2f12;
-			--page: #0b0b0c;
-			--card: #1a1a1c;
-			--text: #f5f5f7;
-			--text-secondary: #a1a1a8;
-			--separator: #2f2f33;
-			--track: #3a3a3f;
-			--surface: #242427;
-			--success: #5fd37d;
-			--success-tint: #17351f;
-			--danger: #ff6b6b;
-			--primary-fill: #f5f5f7;
-			--primary-text: #111111;
-		}
 	}
 
 	.brand {
@@ -378,25 +338,16 @@
 		margin-bottom: 32px;
 	}
 
-	.brand-mark { width: 40px; height: 40px; }
-
-	.brand-name {
-		font-family: var(--serif);
-		font-size: 30px;
-		font-weight: 700;
-		letter-spacing: -0.01em;
-	}
-
-	.loading { color: var(--text-secondary); }
+	.loading { color: var(--mf-muted); }
 
 	.card {
 		width: 100%;
 		max-width: 520px;
 		box-sizing: border-box;
 		padding: 40px;
-		background: var(--card);
-		border: 1px solid var(--separator);
-		border-radius: 20px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		display: flex;
 		flex-direction: column;
 		min-height: 620px;
@@ -409,15 +360,17 @@
 		margin-bottom: 12px;
 	}
 
-	.step-count { font-size: 13px; color: var(--text-secondary); }
+	.step-count { font-size: 13px; color: var(--mf-muted); }
 
 	.skip {
 		background: none;
 		border: none;
 		padding: 2px 0;
 		font: inherit;
+		min-height: 44px;
 		font-size: 14px;
-		color: var(--text-secondary);
+		font-weight: 600;
+		color: var(--mf-pine);
 		cursor: pointer;
 	}
 
@@ -429,10 +382,10 @@
 		flex: 1;
 		height: 4px;
 		border-radius: 2px;
-		background: var(--track);
+		background: var(--mf-line);
 	}
 
-	.bar.done { background: var(--brand); }
+	.bar.done { background: var(--mf-pine); }
 
 	.step {
 		flex: 1;
@@ -452,10 +405,11 @@
 	}
 
 	h1 {
-		font-family: var(--serif);
-		font-size: 30px;
-		font-weight: 400;
-		line-height: 1.2;
+		font-family: var(--mf-font-display);
+		font-size: 32px;
+		font-weight: 800;
+		letter-spacing: -0.02em;
+		line-height: 1.15;
 		margin: 0 0 12px;
 		outline: none;
 	}
@@ -463,14 +417,14 @@
 	.subtitle {
 		font-size: 15px;
 		line-height: 1.5;
-		color: var(--text-secondary);
+		color: var(--mf-muted);
 		margin: 0 0 28px;
 	}
 
 	.field-label {
 		display: block;
-		font-size: 13px;
-		font-weight: 500;
+		font-size: 14px;
+		font-weight: 600;
 		margin-bottom: 8px;
 	}
 
@@ -479,23 +433,23 @@
 		box-sizing: border-box;
 		height: 48px;
 		padding: 0 14px;
-		border: 1px solid var(--separator);
-		border-radius: 12px;
-		background: var(--card);
-		color: var(--text);
+		border: 1.5px solid var(--mf-field);
+		border-radius: var(--mf-radius-field);
+		background: var(--mf-card);
+		color: var(--mf-ink);
 		font: inherit;
 		font-size: 16px;
 	}
 
 	.text-input:focus {
 		outline: none;
-		border: 1.5px solid var(--brand);
-		padding: 0 13.5px;
+		border-color: var(--mf-pine);
+		caret-color: var(--mf-pine);
 	}
 
 	.caption {
 		font-size: 13px;
-		color: var(--text-secondary);
+		color: var(--mf-muted);
 		margin: 28px 0 8px;
 	}
 
@@ -507,7 +461,7 @@
 		padding: 0 14px;
 		box-sizing: border-box;
 		border-radius: 14px;
-		background: var(--surface);
+		background: var(--mf-sunken);
 	}
 
 	.avatar {
@@ -519,13 +473,13 @@
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		background: var(--brand-tint);
-		color: var(--brand-strong);
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 		font-weight: 600;
 		font-size: 15px;
 	}
 
-	.avatar.anonymous { background: var(--track); color: var(--text-secondary); }
+	.avatar.anonymous { background: var(--mf-line); color: var(--mf-muted); }
 
 	.preview-name {
 		flex: 1;
@@ -544,20 +498,20 @@
 		width: 40px;
 		height: 30px;
 		border-radius: 8px;
-		background: var(--success-tint);
+		background: var(--mf-yes);
 	}
 
 	.check {
 		width: 18px;
 		height: 18px;
 		fill: none;
-		stroke: var(--success);
-		stroke-width: 2.5;
+		stroke: var(--mf-on-yes);
+		stroke-width: 3;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
 
-	.inline-error, .calendar-error { color: var(--danger); font-size: 13px; }
+	.inline-error, .calendar-error { color: var(--mf-danger); font-size: 13px; }
 	.inline-error { margin: -16px 0 20px; }
 	.calendar-error { margin: 8px 0 0; }
 
@@ -565,8 +519,8 @@
 		display: flex;
 		gap: 16px;
 		padding: 20px;
-		border: 1px solid var(--separator);
-		border-radius: 14px;
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 	}
 
 	.provider-text { min-width: 0; }
@@ -576,7 +530,7 @@
 	.provider-description {
 		font-size: 13px;
 		line-height: 1.45;
-		color: var(--text-secondary);
+		color: var(--mf-muted);
 		margin: 0 0 14px;
 	}
 
@@ -600,7 +554,7 @@
 		cursor: pointer;
 	}
 
-	.google-button:hover:not(:disabled) { background: #f8f9fa; }
+	.google-button:hover:not(:disabled) { background: #f2f2f2; }
 	.google-button:disabled { cursor: default; opacity: 0.7; }
 
 	@media (prefers-color-scheme: dark) {
@@ -626,8 +580,8 @@
 		height: 40px;
 		padding: 0 18px 0 14px;
 		border-radius: 20px;
-		background: var(--success-tint);
-		color: var(--success);
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 		font-size: 15px;
 		font-weight: 500;
 	}
@@ -635,7 +589,7 @@
 	.note {
 		font-size: 13px;
 		line-height: 1.45;
-		color: var(--text-secondary);
+		color: var(--mf-muted);
 		margin: 20px 0 0;
 	}
 
@@ -645,8 +599,8 @@
 		width: 16px;
 		height: 16px;
 		flex: none;
-		fill: var(--text-secondary);
-		stroke: var(--text-secondary);
+		fill: var(--mf-muted);
+		stroke: var(--mf-muted);
 		stroke-width: 2;
 	}
 
@@ -659,7 +613,7 @@
 
 	.primary, .secondary {
 		height: 48px;
-		border-radius: 24px;
+		border-radius: var(--mf-radius-button);
 		font: inherit;
 		font-size: 15px;
 		cursor: pointer;
@@ -668,8 +622,8 @@
 	.primary {
 		flex: 1;
 		border: none;
-		background: var(--primary-fill);
-		color: var(--primary-text);
+		background: var(--mf-pine);
+		color: var(--mf-on-pine);
 		font-weight: 600;
 	}
 
@@ -678,14 +632,14 @@
 	.secondary {
 		flex: none;
 		width: 120px;
-		border: 1px solid var(--separator);
+		border: 1.5px solid var(--mf-pine);
 		background: transparent;
-		color: var(--text);
+		color: var(--mf-pine);
+		font-weight: 600;
 	}
 
-	/* The name field shows focus with its orange border instead. */
 	.welcome button:focus-visible {
-		outline: 2px solid var(--brand);
+		outline: 2px solid var(--mf-pine);
 		outline-offset: 2px;
 	}
 
@@ -702,7 +656,7 @@
 	}
 
 	@media (max-width: 599px) {
-		.welcome { padding: 24px 0 0; background: var(--card); }
+		.welcome { padding: 24px 0 0; background: var(--mf-card); }
 		.brand { margin-bottom: 16px; }
 
 		.card {
@@ -719,7 +673,7 @@
 			bottom: 0;
 			margin: auto -24px 0;
 			padding: 16px 24px max(16px, env(safe-area-inset-bottom));
-			background: var(--card);
+			background: var(--mf-card);
 		}
 	}
 </style>

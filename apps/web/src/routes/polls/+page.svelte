@@ -7,6 +7,7 @@
 		loadMyPolls, loadMorePolls, loadPollByCode, joinPoll
 	} from '$lib/stores/polls';
 	import { joinByCode } from '$lib/join-by-code';
+	import Logo from '$lib/components/Logo.svelte';
 
 	import { createSessionWork } from '$lib/session-scope';
 	const work = createSessionWork();
@@ -137,11 +138,11 @@
 
 <div class="dashboard">
 	<header>
-		<div class="logo">Meetful</div>
+		<a class="logo" href="/polls"><Logo /></a>
 		<div class="user-menu">
 			<span>{$profile?.display_name || $user?.email}</span>
-			<a href="/settings" class="settings-link">Settings</a>
-			<button onclick={handleSignOut}>Sign Out</button>
+			<a href="/settings" class="btn quiet">Settings</a>
+			<button class="btn quiet" onclick={handleSignOut}>Sign Out</button>
 		</div>
 	</header>
 
@@ -243,53 +244,32 @@
 <style>
 	.dashboard {
 		min-height: 100vh;
-		background: #f5f5f5;
 	}
 
 	header {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		padding: 1rem 2rem;
-		background: white;
-		border-bottom: 1px solid #eee;
+		gap: 1rem;
+		flex-wrap: wrap;
+		padding: 0.75rem 2rem;
+		border-bottom: 1px solid var(--mf-line);
 	}
 
 	.logo {
-		font-weight: 600;
-		font-size: 1.25rem;
+		text-decoration: none;
 	}
 
 	.user-menu {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
+		flex-wrap: wrap;
+		gap: 0.25rem;
+		color: var(--mf-muted);
 	}
 
-	.user-menu .settings-link {
-		padding: 0.5rem 1rem;
-		background: transparent;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		text-decoration: none;
-		color: inherit;
-		transition: background 0.2s;
-	}
-
-	.user-menu .settings-link:hover {
-		background: #f5f5f5;
-	}
-
-	.user-menu button {
-		padding: 0.5rem 1rem;
-		background: transparent;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		cursor: pointer;
-	}
-
-	.user-menu button:hover {
-		background: #f5f5f5;
+	.user-menu span {
+		margin-right: 0.5rem;
 	}
 
 	main {
@@ -316,9 +296,10 @@
 	}
 
 	.join-by-code {
-		background: white;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
 		padding: 1.5rem;
-		border-radius: 12px;
+		border-radius: var(--mf-radius-card);
 		margin-bottom: 2rem;
 	}
 
@@ -329,7 +310,7 @@
 
 	.join-by-code p {
 		margin: 0 0 1rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 	}
 
@@ -341,73 +322,35 @@
 
 	.join-input {
 		flex: 1;
-		padding: 0.75rem;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		font-size: 1rem;
 		text-transform: uppercase;
 		font-family: monospace;
 		letter-spacing: 0.1em;
 		max-width: 200px;
 	}
 
-	.join-input:focus {
-		outline: none;
-		border-color: #007bff;
-	}
-
 	.join-input:disabled {
-		background: #f5f5f5;
+		background: var(--mf-sunken);
 		cursor: not-allowed;
 	}
 
 	.error-message {
 		margin: 0.75rem 0 0;
-		color: #dc3545;
+		color: var(--mf-danger);
 		font-size: 0.875rem;
-	}
-
-	.btn {
-		display: inline-block;
-		padding: 0.75rem 1.5rem;
-		border-radius: 6px;
-		text-decoration: none;
-		font-weight: 500;
-		border: none;
-		cursor: pointer;
-		transition: all 0.2s ease;
-	}
-
-	.btn.primary {
-		background: #007bff;
-		color: white;
-	}
-
-	.btn.primary:hover {
-		background: #0056b3;
-	}
-
-	.btn.secondary {
-		background: #6c757d;
-		color: white;
-	}
-
-	.btn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
 	}
 
 	.loading {
 		text-align: center;
 		padding: 4rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.empty-state {
 		text-align: center;
-		padding: 4rem;
-		background: white;
-		border-radius: 12px;
+		padding: 4rem 1.5rem;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 	}
 
 	.empty-state h2 {
@@ -416,7 +359,7 @@
 
 	.empty-state p {
 		margin: 0 0 1.5rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.polls-grid {
@@ -427,16 +370,19 @@
 
 	.poll-card {
 		display: block;
-		background: white;
-		border-radius: 8px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 1.25rem;
 		text-decoration: none;
 		color: inherit;
-		transition: box-shadow 0.2s;
+		transition: border-color 0.15s, box-shadow 0.15s;
 	}
 
 	.poll-card:hover {
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.1);
+		color: inherit;
+		border-color: var(--mf-field);
+		box-shadow: var(--mf-shadow);
 	}
 
 	.poll-header {
@@ -456,47 +402,38 @@
 
 	.poll-header h3 {
 		margin: 0;
-		font-size: 1.125rem;
+		font-size: 1.1875rem;
 	}
 
 	.badge {
-		padding: 0.25rem 0.5rem;
-		border-radius: 4px;
+		padding: 0.1875rem 0.625rem;
+		border-radius: 999px;
 		font-size: 0.75rem;
-		font-weight: 500;
-		text-transform: uppercase;
+		font-weight: 600;
+		text-transform: capitalize;
 		flex-shrink: 0;
 	}
 
-	.badge-draft {
-		background: #f0f0f0;
-		color: #666;
+	.badge-draft,
+	.badge-archived {
+		background: var(--mf-sunken);
+		color: var(--mf-muted);
 	}
 
-	.badge-active {
-		background: #d4edda;
-		color: #155724;
+	.badge-active,
+	.badge-owner {
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 	}
 
 	.badge-closed {
-		background: #fff3cd;
-		color: #856404;
-	}
-
-	.badge-archived {
-		background: #e2e3e5;
-		color: #383d41;
-	}
-
-	.badge-owner {
-		background: #cfe2ff;
-		color: #084298;
-		font-size: 0.75rem;
+		background: var(--mf-warn-bg);
+		color: var(--mf-ink);
 	}
 
 	.poll-description {
 		margin: 0 0 0.75rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 		display: -webkit-box;
 		-webkit-line-clamp: 2;
@@ -508,14 +445,14 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		font-size: 0.75rem;
-		color: #666;
+		font-size: 0.8125rem;
+		color: var(--mf-muted);
 		margin-top: auto;
 		padding-top: 0.5rem;
 	}
 
 	.time-range {
-		color: #666;
+		color: var(--mf-muted);
 		font-weight: 500;
 	}
 
@@ -525,15 +462,15 @@
 		justify-content: center;
 		gap: 1rem;
 		margin: 1rem 0 2rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
-	.participant-count {
-		color: #999;
+	.participant-count,
+	.poll-meta {
+		color: var(--mf-muted);
 	}
 
 	.poll-meta {
-		font-size: 0.75rem;
-		color: #999;
+		font-size: 0.8125rem;
 	}
 </style>

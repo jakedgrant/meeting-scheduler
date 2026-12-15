@@ -66,7 +66,6 @@
 							{#if status === 'available'}
 								<path d="M5 12.5l4.5 4.5L19 7.5" />
 							{:else if status === 'maybe'}
-								<circle cx="12" cy="12" r="9" />
 								<path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.7" />
 								<circle class="dot" cx="12" cy="17" r="0.6" />
 							{:else}
@@ -156,7 +155,7 @@
 
 	.time {
 		font-size: 0.9375rem;
-		color: #6c6c70;
+		color: var(--mf-muted);
 	}
 
 	.response-control {
@@ -169,12 +168,12 @@
 		align-items: center;
 		justify-content: center;
 		min-width: 44px;
-		height: 36px;
+		height: 44px;
 		padding: 0;
-		border: 0.5px solid #c6c6c8;
-		border-radius: 8px;
-		background: transparent;
-		color: #6c6c70;
+		border: 1.5px solid var(--mf-field);
+		border-radius: var(--mf-radius-button);
+		background: var(--mf-card);
+		color: var(--mf-muted);
 		cursor: pointer;
 	}
 
@@ -184,11 +183,11 @@
 	}
 
 	.response svg {
-		width: 16px;
-		height: 16px;
+		width: 20px;
+		height: 20px;
 		fill: none;
 		stroke: currentColor;
-		stroke-width: 2;
+		stroke-width: 2.6;
 		stroke-linecap: round;
 		stroke-linejoin: round;
 	}
@@ -201,9 +200,8 @@
 		border-color: transparent;
 	}
 
-	.response.selected svg {
-		width: 18px;
-		height: 18px;
+	.response.available.selected svg {
+		stroke-width: 3;
 	}
 
 	/*
@@ -226,33 +224,29 @@
 
 		.response {
 			flex: 1;
-			height: 2.25rem;
+			height: 2.75rem;
 		}
 
 		.response svg {
-			width: 1rem;
-			height: 1rem;
-		}
-
-		.response.selected svg {
-			width: 1.125rem;
-			height: 1.125rem;
+			width: 1.25rem;
+			height: 1.25rem;
 		}
 	}
 
+	/* Blue, orange and gray step from dark to light, so they differ without color vision. */
 	.response.available.selected {
-		background: rgb(52 199 89 / 0.15);
-		color: #248a3d;
+		background: var(--mf-yes);
+		color: var(--mf-on-yes);
 	}
 
 	.response.maybe.selected {
-		background: rgb(255 149 0 / 0.15);
-		color: #c93400;
+		background: var(--mf-maybe);
+		color: var(--mf-on-maybe);
 	}
 
 	.response.unavailable.selected {
-		background: rgb(255 59 48 / 0.15);
-		color: #d70015;
+		background: var(--mf-no);
+		color: var(--mf-on-no);
 	}
 
 	.conflict {
@@ -262,9 +256,9 @@
 		width: 100%;
 		padding: 8px 10px;
 		border: none;
-		border-radius: 8px;
-		background: rgb(255 149 0 / 0.15);
-		color: #c93400;
+		border-radius: var(--mf-radius-field);
+		background: var(--mf-warn-bg);
+		color: var(--mf-ink);
 		font: inherit;
 		font-size: 0.8125rem;
 		text-align: left;
@@ -298,42 +292,54 @@
 	.unchecked {
 		margin: 0;
 		font-size: 0.8125rem;
-		color: #6c6c70;
+		color: var(--mf-muted);
 	}
 
 	.tally {
 		display: flex;
-		gap: 2px;
-		height: 4px;
+		gap: 3px;
+		height: 8px;
 	}
 
 	.segment {
 		flex: 1 1 0;
+		box-sizing: border-box;
 		border-radius: 2px;
 	}
 
+	.segment:first-child {
+		border-top-left-radius: 4px;
+		border-bottom-left-radius: 4px;
+	}
+
+	.segment:last-child {
+		border-top-right-radius: 4px;
+		border-bottom-right-radius: 4px;
+	}
+
 	.segment.available {
-		background: #34c759;
+		background: var(--mf-yes);
 	}
 
 	.segment.maybe {
-		background: #ff9500;
+		background: var(--mf-maybe);
 	}
 
 	.segment.unavailable {
-		background: #ff3b30;
+		background: var(--mf-no);
 	}
 
-	/* Blank answers share the empty track's grey. */
-	.segment.no_response,
+	/* No answer yet is an outline, so it reads apart from No. */
+	.segment.no_response {
+		border: 2px dashed var(--mf-no);
+	}
+
 	.segment.empty {
-		background: #c6c6c8;
+		background: var(--mf-line);
 	}
 
 	dialog {
 		max-width: min(24rem, calc(100vw - 2rem));
-		border: none;
-		border-radius: 12px;
 		padding: 1.25rem;
 	}
 
@@ -343,7 +349,7 @@
 
 	dialog .proposed {
 		margin-top: 0;
-		color: #6c6c70;
+		color: var(--mf-muted);
 	}
 
 	dialog form {

@@ -152,7 +152,7 @@
 	.paywall-overlay {
 		position: fixed;
 		inset: 0;
-		background: rgba(0, 0, 0, 0.5);
+		background: rgb(21 25 26 / 0.45);
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -161,8 +161,9 @@
 	}
 
 	.paywall-modal {
-		background: white;
-		border-radius: 12px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 2rem;
 		max-width: 480px;
 		width: 100%;
@@ -179,12 +180,12 @@
 		border: none;
 		font-size: 1.5rem;
 		cursor: pointer;
-		color: #666;
+		color: var(--mf-muted);
 		line-height: 1;
 	}
 
 	.close-btn:hover {
-		color: #333;
+		color: var(--mf-ink);
 	}
 
 	.paywall-header {
@@ -198,14 +199,14 @@
 
 	.paywall-header p {
 		margin: 0;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.loading,
 	.no-offerings {
 		text-align: center;
 		padding: 2rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.plans {
@@ -216,22 +217,22 @@
 	}
 
 	.plan-card {
-		border: 2px solid #eee;
-		border-radius: 8px;
+		border: 2px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 1rem;
 		text-align: center;
 		cursor: pointer;
-		background: white;
+		background: var(--mf-card);
 		transition: all 0.15s;
 	}
 
 	.plan-card:hover {
-		border-color: #007bff;
+		border-color: var(--mf-pine);
 	}
 
 	.plan-card.selected {
-		border-color: #007bff;
-		background: #f0f7ff;
+		border-color: var(--mf-pine);
+		background: var(--mf-pine-tint);
 	}
 
 	.plan-header {
@@ -245,23 +246,24 @@
 
 	.plan-period {
 		font-size: 0.75rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.plan-price {
 		font-size: 1.25rem;
 		font-weight: 600;
-		color: #007bff;
+		color: var(--mf-pine);
 	}
 
 	.plan-savings {
 		font-size: 0.75rem;
-		color: #28a745;
+		color: var(--mf-pine);
+		font-weight: 600;
 		margin-top: 0.25rem;
 	}
 
 	.features {
-		background: #f8f9fa;
+		background: var(--mf-sunken);
 		border-radius: 8px;
 		padding: 1rem;
 		margin-bottom: 1.5rem;
@@ -270,7 +272,7 @@
 	.features h3 {
 		margin: 0 0 0.75rem;
 		font-size: 0.875rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.features ul {
@@ -288,8 +290,8 @@
 	}
 
 	.error {
-		background: #fee;
-		color: #c00;
+		background: var(--mf-danger-bg);
+		color: var(--mf-danger);
 		padding: 0.75rem;
 		border-radius: 6px;
 		margin-bottom: 1rem;
@@ -299,17 +301,17 @@
 	.purchase-btn {
 		width: 100%;
 		padding: 1rem;
-		background: #007bff;
-		color: white;
+		background: var(--mf-pine);
+		color: var(--mf-on-pine);
 		border: none;
-		border-radius: 8px;
+		border-radius: var(--mf-radius-button);
 		font-size: 1rem;
-		font-weight: 500;
+		font-weight: 600;
 		cursor: pointer;
 	}
 
 	.purchase-btn:hover:not(:disabled) {
-		background: #0056b3;
+		background: var(--mf-pine-strong);
 	}
 
 	.purchase-btn:disabled {
@@ -320,7 +322,7 @@
 	.terms {
 		text-align: center;
 		font-size: 0.75rem;
-		color: #999;
+		color: var(--mf-muted);
 		margin: 1rem 0 0;
 	}
 </style>

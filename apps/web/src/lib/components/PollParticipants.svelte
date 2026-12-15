@@ -60,14 +60,14 @@
 
 <style>
 	.participants-section {
-		background: white;
-		border-radius: 8px;
+		background: var(--mf-card);
 		padding: 1.5rem;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 	}
 	h2 { margin: 0 0 0.5rem; font-size: 1.125rem; }
-	.submission-count { margin: 0 0 1rem; color: #666; font-size: 0.875rem; }
-	.submission-status { margin: 0; color: #666; font-size: 0.8125rem; }
+	.submission-count { margin: 0 0 1rem; color: var(--mf-muted); font-size: 0.875rem; }
+	.submission-status { margin: 0; color: var(--mf-muted); font-size: 0.8125rem; }
 	.participants-list {
 		list-style: none;
 		padding: 0;
@@ -76,7 +76,7 @@
 
 	.participants-list li {
 		padding: 0.75rem 0;
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--mf-line);
 	}
 
 	.participants-list li:last-child {
@@ -100,15 +100,15 @@
 
 	.participant-comment {
 		font-size: 0.8125rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-style: italic;
 		margin: 0;
 		padding-left: 0;
 	}
 
 	.you-badge {
-		background: #007bff;
-		color: white;
+		background: var(--mf-pine);
+		color: var(--mf-on-pine);
 		padding: 0.125rem 0.375rem;
 		border-radius: 4px;
 		font-size: 0.75rem;
@@ -117,7 +117,7 @@
 	.leave-section {
 		margin-top: 1rem;
 		padding-top: 1rem;
-		border-top: 1px solid #eee;
+		border-top: 1px solid var(--mf-line);
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
@@ -126,17 +126,17 @@
 
 	.leave-button {
 		padding: 0.5rem 1rem;
-		border: 1px solid #c00;
+		border: 1px solid var(--mf-danger);
 		border-radius: 6px;
-		background: white;
-		color: #c00;
+		background: var(--mf-card);
+		color: var(--mf-danger);
 		font-size: 0.875rem;
 		cursor: pointer;
 	}
 
 	.leave-button:hover:not(:disabled) {
-		background: #c00;
-		color: white;
+		background: var(--mf-danger);
+		color: var(--mf-on-danger);
 	}
 
 	.leave-button:disabled {
@@ -146,18 +146,18 @@
 
 	.leave-hint {
 		margin: 0;
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.8125rem;
 	}
 
 	.leave-error {
 		margin: 0.75rem 0 0;
-		color: #c00;
+		color: var(--mf-danger);
 		font-size: 0.875rem;
 	}
 
 	.no-participants {
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 	}
 </style>

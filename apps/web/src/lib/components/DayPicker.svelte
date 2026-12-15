@@ -59,21 +59,21 @@
 	h3 { margin: 0; font-size: 1rem; }
 	.nav { display: flex; gap: 0.25rem; }
 	.nav button {
-		width: 44px; height: 44px; border: 0; background: transparent; font-size: 1.5rem; cursor: pointer; border-radius: 50%; color: #111;
+		width: 44px; height: 44px; border: 0; background: transparent; font-size: 1.5rem; cursor: pointer; border-radius: 50%; color: var(--mf-ink);
 	}
-	.nav button:disabled { color: #aaa; cursor: default; }
+	.nav button:disabled { color: var(--mf-muted); opacity: 0.45; cursor: default; }
 	.grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); row-gap: 4px; justify-items: center; }
-	.weekdays { font-size: 0.75rem; font-weight: 600; color: #5c5c61; text-transform: uppercase; margin-bottom: 4px; }
+	.weekdays { font-size: 0.75rem; font-weight: 600; color: var(--mf-muted); text-transform: uppercase; margin-bottom: 4px; }
 	.day {
 		width: 100%; max-width: 44px; aspect-ratio: 1; min-height: 40px; border: 0; border-radius: 50%; background: transparent;
-		font: inherit; font-size: 1rem; color: #111; cursor: pointer;
+		font: inherit; font-size: 1rem; color: var(--mf-ink); cursor: pointer;
 	}
-	.day:hover:not(:disabled) { background: #eef3fb; }
-	.day:disabled { color: #aaa; cursor: default; }
-	.day.today { background: #e6f0fd; color: #0b4a9e; }
-	.day.picked { background: #0b63ce; color: #fff; }
-	.day:focus-visible, .nav button:focus-visible { outline: 3px solid #0b63ce; outline-offset: 2px; }
-	.count { margin: 0.75rem 0 0.5rem; font-size: 0.8125rem; color: #5c5c61; }
+	.day:hover:not(:disabled) { background: var(--mf-sunken); }
+	.day:disabled { color: var(--mf-muted); opacity: 0.45; cursor: default; }
+	.day.today { box-shadow: inset 0 0 0 1.5px var(--mf-pine); color: var(--mf-pine); font-weight: 600; }
+	.day.picked { background: var(--mf-pine); color: var(--mf-on-pine); font-weight: 600; box-shadow: none; }
+	.day:focus-visible, .nav button:focus-visible { outline: 3px solid var(--mf-pine); outline-offset: 2px; }
+	.count { margin: 0.75rem 0 0.5rem; font-size: 0.8125rem; color: var(--mf-muted); }
 	.chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 0.5rem; }
-	.chips li { background: #e6f0fd; color: #0b4a9e; border-radius: 14px; padding: 0.25rem 0.75rem; font-size: 0.875rem; font-weight: 600; }
+	.chips li { background: var(--mf-pine-tint); color: var(--mf-pine); border-radius: 14px; padding: 0.25rem 0.75rem; font-size: 0.875rem; font-weight: 600; }
 </style>

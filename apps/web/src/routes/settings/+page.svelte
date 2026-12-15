@@ -219,16 +219,17 @@
 		align-items: center;
 		min-height: 100vh;
 		padding: 1rem;
-		background: #f5f5f5;
+		box-sizing: border-box;
 	}
 
 	.settings-card {
-		background: white;
-		border-radius: 12px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 2rem;
 		width: 100%;
 		max-width: 600px;
-		box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+		box-sizing: border-box;
 	}
 
 	.header {
@@ -244,22 +245,25 @@
 	}
 
 	.back-button {
+		min-height: 44px;
 		padding: 0.5rem 1rem;
-		background: #f5f5f5;
-		border: 1px solid #ddd;
-		border-radius: 6px;
+		background: var(--mf-card);
+		border: 1.5px solid var(--mf-field);
+		border-radius: var(--mf-radius-button);
+		color: var(--mf-pine);
+		font-weight: 600;
 		cursor: pointer;
 		font-size: 0.875rem;
 		transition: background 0.2s;
 	}
 
 	.back-button:hover {
-		background: #e5e5e5;
+		background: var(--mf-sunken);
 	}
 
 	.error {
-		background: #fee;
-		color: #c00;
+		background: var(--mf-danger-bg);
+		color: var(--mf-danger);
 		padding: 0.75rem;
 		border-radius: 6px;
 		margin-bottom: 1rem;
@@ -267,8 +271,8 @@
 	}
 
 	.success {
-		background: #efe;
-		color: #060;
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 		padding: 0.75rem;
 		border-radius: 6px;
 		margin-bottom: 1rem;
@@ -290,13 +294,13 @@
 	label {
 		font-weight: 500;
 		font-size: 0.875rem;
-		color: #333;
+		color: var(--mf-ink);
 	}
 
 	input,
 	select {
 		padding: 0.75rem;
-		border: 1px solid #ddd;
+		border: 1px solid var(--mf-field);
 		border-radius: 6px;
 		font-size: 1rem;
 		font-family: inherit;
@@ -305,18 +309,18 @@
 	input:focus,
 	select:focus {
 		outline: none;
-		border-color: #007bff;
+		border-color: var(--mf-pine);
 	}
 
 	input:disabled,
 	select:disabled {
-		background: #f5f5f5;
+		background: var(--mf-sunken);
 		cursor: not-allowed;
 	}
 
 	.help-text {
 		font-size: 0.75rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.avatar-preview {
@@ -330,7 +334,7 @@
 		height: 100px;
 		border-radius: 50%;
 		object-fit: cover;
-		border: 2px solid #ddd;
+		border: 2px solid var(--mf-field);
 	}
 
 	.form-actions {
@@ -341,8 +345,8 @@
 
 	.save-button {
 		padding: 0.75rem 2rem;
-		background: #007bff;
-		color: white;
+		background: var(--mf-pine);
+		color: var(--mf-on-pine);
 		border: none;
 		border-radius: 6px;
 		font-size: 1rem;
@@ -351,7 +355,7 @@
 	}
 
 	.save-button:hover:not(:disabled) {
-		background: #0056b3;
+		background: var(--mf-pine-strong);
 	}
 
 	.save-button:disabled {
@@ -360,7 +364,7 @@
 	}
 
 	.divider {
-		border-top: 1px solid #e0e0e0;
+		border-top: 1px solid var(--mf-line);
 		margin: 0.5rem 0;
 	}
 
@@ -391,8 +395,8 @@
 	.calendar-status {
 		margin-top: 0.5rem;
 		padding: 0.5rem;
-		background: #efe;
-		color: #060;
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 		border-radius: 4px;
 		font-size: 0.875rem;
 	}
@@ -400,8 +404,8 @@
 	.calendar-error {
 		margin-top: 0.5rem;
 		padding: 0.5rem;
-		background: #fee;
-		color: #c00;
+		background: var(--mf-danger-bg);
+		color: var(--mf-danger);
 		border-radius: 4px;
 		font-size: 0.875rem;
 	}

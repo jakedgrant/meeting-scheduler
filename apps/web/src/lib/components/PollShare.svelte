@@ -92,18 +92,19 @@
 <p class="status" role="status" aria-live="polite">{status}</p>
 
 <style>
-	.card { background: #fff; border-radius: 16px; padding: 1rem 1.25rem 1.25rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1); }
+	.card { background: var(--mf-card); border-radius: 16px; padding: 1rem 1.25rem 1.25rem; margin-bottom: 0.75rem; display: flex; flex-direction: column; gap: 0.75rem; border: 1px solid var(--mf-line); }
 	.card-head { display: flex; align-items: center; justify-content: space-between; }
 	h2 { margin: 0; font-size: 1.0625rem; }
-	.code { background: #e6f0fd; color: #0b4a9e; border-radius: 12px; padding: 0.75rem 0 0.75rem 0.5rem; text-align: center; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 2rem; font-weight: 700; letter-spacing: 0.5rem; }
-	.note { margin: 0; font-size: 0.8125rem; color: #5c5c61; }
-	.link { background: #e6f0fd; color: #0b4a9e; border-radius: 10px; padding: 0.75rem; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.875rem; overflow-wrap: anywhere; }
-	.text-btn { min-height: 44px; padding: 0 0.875rem; border: 0; border-radius: 22px; background: transparent; color: #0b63ce; font: inherit; font-weight: 600; cursor: pointer; }
-	.pill { flex: 1; min-height: 48px; border: 0; border-radius: 24px; background: #efeff4; color: #0b63ce; font: inherit; font-weight: 600; cursor: pointer; padding: 0 1rem; }
+	.code { background: var(--mf-pine-tint); color: var(--mf-pine-strong); border-radius: 12px; padding: 0.75rem 0 0.75rem 0.5rem; text-align: center; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 2rem; font-weight: 700; letter-spacing: 0.5rem; }
+	.note { margin: 0; font-size: 0.8125rem; color: var(--mf-muted); }
+	.link { background: var(--mf-pine-tint); color: var(--mf-pine-strong); border-radius: 10px; padding: 0.75rem; font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 0.875rem; overflow-wrap: anywhere; }
+	.text-btn { min-height: 44px; padding: 0 0.875rem; border: 0; border-radius: 22px; background: transparent; color: var(--mf-pine); font: inherit; font-weight: 600; cursor: pointer; }
+	.pill { flex: 1; min-height: 48px; border: 0; border-radius: 24px; background: var(--mf-sunken); color: var(--mf-pine); font: inherit; font-weight: 600; cursor: pointer; padding: 0 1rem; }
 	.text-btn:disabled, .pill:disabled { opacity: 0.5; cursor: default; }
-	.text-btn:focus-visible, .pill:focus-visible { outline: 3px solid #0b63ce; outline-offset: 2px; }
-	.qr { align-self: center; width: 220px; height: 220px; border: 1px solid #e5e5ea; border-radius: 12px; padding: 8px; box-sizing: content-box; }
-	.placeholder { background: #f7f7fa; }
+	.text-btn:focus-visible, .pill:focus-visible { outline: 3px solid var(--mf-pine); outline-offset: 2px; }
+	/* A QR code stays dark on white in dark mode, so cameras can read it. */
+	.qr { align-self: center; background: white; width: 220px; height: 220px; border: 1px solid var(--mf-line); border-radius: 12px; padding: 8px; box-sizing: content-box; }
+	.placeholder { background: var(--mf-sunken); }
 	.row { display: flex; gap: 0.625rem; }
-	.status { min-height: 1.25rem; margin: 0 0.5rem; font-size: 0.875rem; color: #333; }
+	.status { min-height: 1.25rem; margin: 0 0.5rem; font-size: 0.875rem; color: var(--mf-ink); }
 </style>

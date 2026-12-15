@@ -122,6 +122,8 @@ async function fixture(t, { browser = true } = {}) {
     outfile: output, bundle: true, platform: 'node', format: 'esm', tsconfigRaw: {},
     define: { 'import.meta.env.VITE_REVENUECAT_WEB_KEY': '"test-key"' },
     plugins: [{ name: 'offline-session', setup(b) {
+      // The layout's stylesheets and fonts are for the browser; the server render needs none.
+      b.onResolve({ filter: /\.css$|^@fontsource(-variable)?\// }, () => ({ path: 'stylesheet', namespace: 'fixture' }));
       b.onResolve({ filter: /^\$lib\// }, args => args.path.endsWith('favicon.svg') ? { path: 'favicon', namespace: 'fixture' } : args.path === '$lib/supabase' ? { path: 'supabase', namespace: 'fixture' } : { path: join(lib, `${args.path.slice(5)}.ts`) });
       b.onResolve({ filter: /^\$app\/environment$/ }, () => ({ path: 'environment', namespace: 'fixture' }));
       b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: 'real-sdk', namespace: 'fixture' }));
@@ -132,7 +134,8 @@ async function fixture(t, { browser = true } = {}) {
         'real-sdk': `export const {AuthClient,createClient,navigatorLock,processLock}=globalThis.${key}.realSDK;`,
         environment: `export const browser=${browser};`,
         provider: `export const Purchases=globalThis.${key}.Purchases;`,
-        favicon: 'export default "";'
+        favicon: 'export default "";',
+        stylesheet: ''
       }[args.path], loader: 'js' }));
       b.onLoad({ filter: /\.svelte$/ }, async args => ({ contents: compile(await readFile(args.path, 'utf8'), { filename: args.path, generate: 'server' }).js.code, loader: 'js', resolveDir: web }));
     } }]
