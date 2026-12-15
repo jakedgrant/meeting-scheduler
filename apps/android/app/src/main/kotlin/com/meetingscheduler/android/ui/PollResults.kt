@@ -1,18 +1,24 @@
 package com.meetingscheduler.android.ui
 
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.meetingscheduler.android.models.PollDates
@@ -147,6 +153,26 @@ private fun YesFaces(names: List<String>) {
                 modifier = Modifier.padding(start = 4.dp),
             )
         }
+    }
+}
+
+/** Shows or hides the Results tab's options past the leading few, with a chevron that turns down when open. */
+@Composable
+fun MoreResultsToggle(hiddenCount: Int, expanded: Boolean, onToggle: () -> Unit) {
+    val rotation by animateFloatAsState(if (expanded) 90f else 0f, label = "chevron")
+    TextButton(
+        onClick = onToggle,
+        modifier = Modifier
+            .fillMaxWidth()
+            .semantics { stateDescription = if (expanded) "Expanded" else "Collapsed" },
+        colors = ButtonDefaults.textButtonColors(contentColor = MeetfulTheme.colors.pine),
+    ) {
+        Text(
+            PollResultsText.moreOptionsLabel(hiddenCount, expanded),
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, modifier = Modifier.rotate(rotation))
     }
 }
 

@@ -24,6 +24,12 @@ class PollResultsTextTest {
         assertEquals("Still waiting on A, B, and C", PollResultsText.waitingLine(listOf("A", "B", "C").map { participant(it, false) }))
     }
 
+    @Test fun theDisclosureNamesHowManyOptionsItHides() {
+        assertEquals(4, PollResultsText.LEADING_OPTION_COUNT)
+        assertEquals("Show 3 more", PollResultsText.moreOptionsLabel(3, expanded = false))
+        assertEquals("Show fewer", PollResultsText.moreOptionsLabel(3, expanded = true))
+    }
+
     @Test fun pastThreeNamesTheWaitingLineCountsTheRest() {
         assertEquals("Still waiting on A, B, and 3 others", PollResultsText.waitingLine(listOf("A", "B", "C", "D", "E").map { participant(it, false) }))
     }

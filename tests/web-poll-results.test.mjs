@@ -37,6 +37,12 @@ test('the best day is the top ranked option, only when someone can make it', () 
   assert.equal(results.bestOptionId([], new Map()), null);
 });
 
+test('the Results tab shows four options before the disclosure, which names how many it hides', () => {
+  assert.equal(results.LEADING_OPTION_COUNT, 4);
+  assert.equal(results.moreOptionsLabel(3, false), 'Show 3 more');
+  assert.equal(results.moreOptionsLabel(3, true), 'Show fewer');
+});
+
 test('counts read yes, maybe, no', () => {
   assert.equal(results.countsLabel(summary(6, 1, 0, 2)), '6 yes · 1 maybe · 0 no');
 });
