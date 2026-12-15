@@ -24,6 +24,8 @@ struct AuthView: View {
             }
             .padding()
             .readableWidth()
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .meetfulBackground()
             .navigationDestination(isPresented: $showMagicLinkSent) {
                 MagicLinkSentView(email: email) {
                     showMagicLinkSent = false
@@ -39,9 +41,9 @@ struct AuthView: View {
             LogoTitle()
             
             Text("Find the perfect meeting time")
-                .foregroundStyle(.secondary)
-                .fontDesign(.serif)
-                .font(.title2)
+                .foregroundStyle(Color.mfMuted)
+                .font(.mfTitle)
+                .multilineTextAlignment(.center)
         }
     }
 
@@ -77,8 +79,8 @@ struct AuthView: View {
         ZStack(alignment: .center) {
             Divider()
             Text("or")
-                .foregroundStyle(.secondary)
-                .font(.caption)
+                .foregroundStyle(Color.mfMuted)
+                .font(.mfCaption)
                 .padding(8)
                 .background(.background)
         }
@@ -127,8 +129,8 @@ struct AuthView: View {
     private var errorMessageView: some View {
         if let error = errorMessage {
             Text(error)
-                .foregroundStyle(.red)
-                .font(.caption)
+                .foregroundStyle(Color.mfDanger)
+                .font(.mfCaption)
         }
     }
 

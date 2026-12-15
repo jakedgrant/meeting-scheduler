@@ -45,6 +45,7 @@ struct ProfileEditView: View {
                 errorSection
             }
             .navigationTitle("Edit Profile")
+            .meetfulBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -113,8 +114,8 @@ struct ProfileEditView: View {
         if let errorMessage = errorMessage {
             Section {
                 Text(errorMessage)
-                    .foregroundStyle(.red)
-                    .font(.caption)
+                    .foregroundStyle(Color.mfDanger)
+                    .font(.mfCaption)
             }
         }
     }
@@ -135,7 +136,7 @@ struct ProfileEditView: View {
                 }
                 .frame(width: 100, height: 100)
                 .clipShape(Circle())
-                .overlay(Circle().stroke(Color.gray.opacity(0.2), lineWidth: 1))
+                .overlay(Circle().stroke(Color.mfLine, lineWidth: 1))
                 Spacer()
             }
             .padding(.vertical, 8)

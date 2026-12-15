@@ -30,8 +30,8 @@ struct DayPicker: View {
         case .stacked:
             VStack(alignment: .leading, spacing: 4) {
                 Text(title)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.mfSubheadline)
+                    .foregroundStyle(Color.mfMuted)
                 dateField
             }
             .frame(maxWidth: .infinity, alignment: .leading)

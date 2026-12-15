@@ -13,11 +13,11 @@ struct MagicLinkSentView: View {
                 .foregroundStyle(.tint)
 
             Text("Check your email")
-                .font(.title)
+                .font(.mfTitle)
                 .fontWeight(.bold)
 
             Text("We've sent a sign-in link to **\(email)**")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.mfMuted)
                 .multilineTextAlignment(.center)
 
             Spacer()
@@ -26,6 +26,8 @@ struct MagicLinkSentView: View {
                 .padding(.bottom)
         }
         .padding()
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .meetfulBackground()
         .navigationBarBackButtonHidden()
     }
 }

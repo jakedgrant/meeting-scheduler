@@ -33,6 +33,7 @@ private struct CreatePollFlow: View {
         NavigationStack {
             stepContent
                 .navigationTitle(model.step == .share ? "" : model.step.title)
+                .meetfulBackground()
                 .navigationSubtitle(model.step.stepLabel)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(model.step == .share ? .inline : .large)

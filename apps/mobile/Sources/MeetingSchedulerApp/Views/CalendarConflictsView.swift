@@ -18,10 +18,10 @@ struct CalendarConflictsView: View {
                 Section("Proposed time") {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(option.displayDate(pollTimeZone: pollTimeZone), style: .date)
-                            .font(.headline)
+                            .font(.mfHeading)
                         Text(timeText)
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(.mfSubheadline)
+                            .foregroundStyle(Color.mfMuted)
                     }
                 }
                 if sources.contains(.appleCalendar) {
@@ -30,12 +30,13 @@ struct CalendarConflictsView: View {
                 if sources.contains(.googleCalendar) {
                     Section("Google Calendar (primary calendar)") {
                         Text("Google Calendar says you're busy during this time. It doesn't share which event.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(.mfSubheadline)
+                            .foregroundStyle(Color.mfMuted)
                     }
                 }
             }
             .navigationTitle("Calendar Conflict")
+            .meetfulBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
@@ -57,18 +58,18 @@ struct CalendarConflictsView: View {
                 ProgressView()
             } else if conflicts.isEmpty {
                 Text("The conflicting event is no longer on your calendar.")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.mfSubheadline)
+                    .foregroundStyle(Color.mfMuted)
             } else {
                 ForEach(conflicts) { conflict in
                     VStack(alignment: .leading, spacing: 2) {
                         Text(TimeOptionLabel.eventTitle(conflict))
-                            .font(.headline)
+                            .font(.mfHeading)
                         Text(timeText(of: conflict))
-                            .font(.subheadline)
+                            .font(.mfSubheadline)
                         Text(conflict.calendarName)
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.mfCaption)
+                            .foregroundStyle(Color.mfMuted)
                     }
                     .accessibilityElement(children: .combine)
                 }

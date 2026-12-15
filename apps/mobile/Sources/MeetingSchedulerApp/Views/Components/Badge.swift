@@ -8,20 +8,20 @@
 import SwiftUI
 import Shared
 
+/// A pill label: `foreground` text on a `background` fill.
 struct Badge: View {
     let title: String
-    let color: Color
-    var foregroundColor: Color?
-    var backgroundOpacity: Double = 0.15
+    let foreground: Color
+    let background: Color
 
     var body: some View {
         Text(title)
-            .font(.caption)
-            .fontWeight(.medium)
-            .padding(.horizontal, 8)
+            .font(.mfCaption)
+            .fontWeight(.semibold)
+            .padding(.horizontal, 10)
             .padding(.vertical, 4)
-            .background(color.opacity(backgroundOpacity))
-            .foregroundStyle(foregroundColor ?? color)
+            .background(background)
+            .foregroundStyle(foreground)
             .clipShape(Capsule())
     }
 }
@@ -31,44 +31,22 @@ struct Badge: View {
 struct StatusBadge: View {
     let status: PollStatus
 
-    private var color: Color {
-        switch status {
-        case .draft: return .gray
-        case .active: return .green
-        case .closed: return .orange
-        case .archived: return .gray
-        }
-    }
-
-    private var foregroundColor: Color? {
-        switch status {
-        case .draft, .archived: return .secondary
-        default: return nil
-        }
-    }
-
-    private var backgroundOpacity: Double {
-        switch status {
-        case .archived: return 0.3
-        default: return 0.2
-        }
-    }
-
     var body: some View {
-        Badge(
-            title: status.rawValue.capitalized,
-            color: color,
-            foregroundColor: foregroundColor,
-            backgroundOpacity: backgroundOpacity
-        )
+        switch status {
+        case .active: Badge(title: title, foreground: .mfPine, background: .mfPineTint)
+        case .closed: Badge(title: title, foreground: .mfInk, background: .mfWarnBg)
+        case .draft, .archived: Badge(title: title, foreground: .mfMuted, background: .mfSunken)
+        }
     }
+
+    private var title: String { status.rawValue.capitalized }
 }
 
 // MARK: - OwnerBadge
 
 struct OwnerBadge: View {
     var body: some View {
-        Badge(title: "Owner", color: .blue)
+        Badge(title: "Owner", foreground: .mfOnPine, background: .mfPine)
     }
 }
 
@@ -76,8 +54,6 @@ struct OwnerBadge: View {
 
 #Preview("Badge Variants") {
     VStack(spacing: 12) {
-        Badge(title: "Custom", color: .purple)
-        Badge(title: "With Override", color: .red, foregroundColor: .pink, backgroundOpacity: 0.3)
         OwnerBadge()
         StatusBadge(status: .draft)
         StatusBadge(status: .active)

@@ -38,7 +38,9 @@ let package = Package(
             dependencies: [
                 "Shared",
             ],
-            path: "Sources/MeetingSchedulerApp"
+            path: "Sources/MeetingSchedulerApp",
+            // Inter and Bricolage Grotesque, with their SIL Open Font Licenses.
+            resources: [.copy("Resources/Fonts")]
         ),
         // Tests
         .testTarget(

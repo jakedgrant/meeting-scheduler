@@ -17,7 +17,7 @@ struct TimeOptionsStep: View {
                         dateRangePicker
                     } label: {
                         Text("Add Date Range")
-                            .font(.headline)
+                            .font(.mfHeading)
                     }
                 }
             }
@@ -31,7 +31,7 @@ struct TimeOptionsStep: View {
             if let error = model.errorMessage {
                 Section {
                     Text(error)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.mfDanger)
                 }
             }
         }
@@ -84,7 +84,7 @@ struct TimeOptionsStep: View {
         return Section {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Select Days")
-                    .font(.headline)
+                    .font(.mfHeading)
 
                 MultiDatePicker("Days", selection: $model.selectedDates, in: model.startOfToday...)
             }
@@ -104,15 +104,15 @@ struct TimeOptionsStep: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text("Time")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.mfSubheadline)
+                    .foregroundStyle(Color.mfMuted)
 
                 HStack(spacing: 8) {
                     DatePicker("Start Time", selection: $model.rangeStartTime, displayedComponents: .hourAndMinute)
                         .labelsHidden()
 
                     Text("-")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.mfMuted)
                         .accessibilityHidden(true)
 
                     DatePicker("End Time", selection: $model.rangeEndTime, displayedComponents: .hourAndMinute)
@@ -149,7 +149,7 @@ struct TimeOptionView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text("Option \(number)")
-                    .font(.headline)
+                    .font(.mfHeading)
 
                 Spacer()
 
@@ -159,7 +159,7 @@ struct TimeOptionView: View {
                     }
                     .labelStyle(.iconOnly)
                     .buttonStyle(.borderless)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.mfMuted)
                 }
             }
 
@@ -168,8 +168,8 @@ struct TimeOptionView: View {
             Grid(alignment: .leading, horizontalSpacing: 8, verticalSpacing: 10) {
                 GridRow {
                     Text("Starts")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                     DayPicker(title: "Start Date", selection: $option.date, range: startOfToday()..., calendar: calendar, layout: .chip)
                     DatePicker("Start Time", selection: $option.startTime, displayedComponents: .hourAndMinute)
                         .labelsHidden()
@@ -177,8 +177,8 @@ struct TimeOptionView: View {
 
                 GridRow {
                     Text("Ends")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                     DayPicker(title: "End Date", selection: endDate, range: calendar.startOfDay(for: option.date)..., calendar: calendar, layout: .chip)
                     DatePicker("End Time", selection: $option.endTime, displayedComponents: .hourAndMinute)
                         .labelsHidden()

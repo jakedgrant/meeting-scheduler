@@ -26,6 +26,7 @@ struct PaywallView: View {
                 .padding(.bottom)
                 .readableWidth()
             }
+            .meetfulBackground()
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -48,14 +49,14 @@ struct PaywallView: View {
         VStack(spacing: 8) {
             Image(systemName: "star.fill")
                 .font(.system(size: 50))
-                .foregroundStyle(.yellow)
+                .foregroundStyle(Color.mfMarigold)
 
             Text("Upgrade to Pro")
-                .font(.largeTitle)
+                .font(.mfDisplay)
                 .fontWeight(.bold)
 
             Text("Unlock unlimited polls and premium features")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.mfMuted)
                 .multilineTextAlignment(.center)
         }
         .padding(.top)
@@ -79,14 +80,14 @@ struct PaywallView: View {
                 .padding()
         } else {
             Text("No plans available")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.mfMuted)
         }
     }
 
     private var featuresSection: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("What you get:")
-                .font(.headline)
+                .font(.mfHeading)
 
             FeatureRow(icon: "infinity", text: "Unlimited active polls")
             FeatureRow(icon: "person.3.fill", text: "Up to \(PollCreationEntitlement.pro.participantLimit) participants per poll")
@@ -94,8 +95,8 @@ struct PaywallView: View {
             FeatureRow(icon: "bell.fill", text: "Priority notifications")
         }
         .padding()
-        .background(Color.gray.opacity(0.15))
-        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .background(Color.mfSunken)
+        .clipShape(RoundedRectangle(cornerRadius: MeetfulRadius.card))
         .padding(.horizontal)
     }
 
@@ -103,8 +104,8 @@ struct PaywallView: View {
     private var errorMessageView: some View {
         if let error = errorMessage {
             Text(error)
-                .foregroundStyle(.red)
-                .font(.caption)
+                .foregroundStyle(Color.mfDanger)
+                .font(.mfCaption)
                 .padding(.horizontal)
         }
     }
@@ -114,15 +115,15 @@ struct PaywallView: View {
             HStack {
                 if isPurchasing {
                     ProgressView()
-                        .progressViewStyle(CircularProgressViewStyle(tint: .white))
+                        .progressViewStyle(CircularProgressViewStyle(tint: Color.mfOnPine))
                 }
                 Text(isPurchasing ? "Processing..." : "Subscribe Now")
             }
             .frame(maxWidth: .infinity)
             .padding()
-            .background(selectedPackage != nil ? .blue : .gray)
-            .foregroundStyle(.white)
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(selectedPackage != nil ? Color.mfPine : Color.mfLine)
+            .foregroundStyle(selectedPackage != nil ? Color.mfOnPine : Color.mfMuted)
+            .clipShape(RoundedRectangle(cornerRadius: MeetfulRadius.button))
         }
         .disabled(selectedPackage == nil || isPurchasing)
         .padding(.horizontal)
@@ -132,13 +133,13 @@ struct PaywallView: View {
         Button("Restore Purchases") {
             restorePurchases()
         }
-        .font(.caption)
-        .foregroundStyle(.secondary)
+        .font(.mfCaption)
+        .foregroundStyle(Color.mfMuted)
     }
 
     private var termsText: some View {
         Text("Cancel anytime. By subscribing, you agree to our Terms of Service.")
-            .font(.caption2)
+            .font(.mfCaption)
             .foregroundStyle(.tertiary)
             .multilineTextAlignment(.center)
             .padding(.horizontal)
@@ -208,34 +209,34 @@ struct PackageCard: View {
             HStack {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(packageTitle)
-                        .font(.headline)
+                        .font(.mfHeading)
                     Text(packagePeriod)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.mfCaption)
+                        .foregroundStyle(Color.mfMuted)
                 }
 
                 Spacer()
 
                 VStack(alignment: .trailing, spacing: 4) {
                     Text(package.localizedPriceString)
-                        .font(.title3)
+                        .font(.mfHeading)
                         .fontWeight(.bold)
-                        .foregroundStyle(.blue)
+                        .foregroundStyle(Color.mfPine)
 
                     if isAnnual {
                         Text("Save 17%")
-                            .font(.caption)
-                            .foregroundStyle(.green)
+                            .font(.mfCaption)
+                            .foregroundStyle(Color.mfPine)
                     }
                 }
             }
             .padding()
-            .background(isSelected ? Color.blue.opacity(0.1) : Color.gray.opacity(0.15))
+            .background(isSelected ? Color.mfPineTint : Color.mfCard)
             .overlay(
-                RoundedRectangle(cornerRadius: 12)
-                    .stroke(isSelected ? Color.blue : Color.clear, lineWidth: 2)
+                RoundedRectangle(cornerRadius: MeetfulRadius.card)
+                    .strokeBorder(isSelected ? Color.mfPine : Color.mfLine, lineWidth: isSelected ? 2 : 1)
             )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .clipShape(RoundedRectangle(cornerRadius: MeetfulRadius.card))
         }
         .buttonStyle(.plain)
     }
@@ -250,11 +251,11 @@ struct FeatureRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .foregroundStyle(.blue)
+                .foregroundStyle(Color.mfPine)
                 .frame(width: 24)
 
             Text(text)
-                .font(.subheadline)
+                .font(.mfSubheadline)
         }
     }
 }

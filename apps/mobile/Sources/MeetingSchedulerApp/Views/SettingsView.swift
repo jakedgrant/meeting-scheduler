@@ -32,6 +32,7 @@ struct SettingsView: View {
                 signOutSection
             }
             .navigationTitle("Settings")
+            .meetfulBackground()
             .task { await calendarService.refreshGoogleCalendarConnection() }
             .sheet(isPresented: $showPaywall) {
                 PaywallView()
@@ -63,11 +64,14 @@ struct SettingsView: View {
         Section("Subscription") {
             if purchaseService.hasProAccess {
                 HStack {
-                    Label("Pro", systemImage: "star.fill")
-                        .foregroundStyle(.yellow)
+                    Label {
+                        Text("Pro")
+                    } icon: {
+                        Image(systemName: "star.fill").foregroundStyle(Color.mfMarigold)
+                    }
                     Spacer()
                     Text("Active")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(Color.mfPine)
                 }
             } else {
                 Button {
@@ -77,7 +81,7 @@ struct SettingsView: View {
                         Label("Upgrade to Pro", systemImage: "star")
                         Spacer()
                         Image(systemName: "chevron.right")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(Color.mfMuted)
                     }
                 }
             }
@@ -92,14 +96,14 @@ struct SettingsView: View {
         Section("Calendar Integration") {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Select calendar sources to check for conflicts")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.mfCaption)
+                    .foregroundStyle(Color.mfMuted)
 
                 AppleCalendarToggle()
                 GoogleCalendarToggle()
 
                 if let error = calendarService.googleCalendarError {
-                    Text(error).font(.caption).foregroundStyle(.secondary)
+                    Text(error).font(.mfCaption).foregroundStyle(Color.mfMuted)
                 }
 
                 if calendarService.googleCalendarLoading {
@@ -107,8 +111,8 @@ struct SettingsView: View {
                         ProgressView()
                             .scaleEffect(0.8)
                         Text("Checking Google Calendar connection...")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(.mfCaption)
+                            .foregroundStyle(Color.mfMuted)
                     }
                 }
             }
@@ -122,7 +126,7 @@ struct SettingsView: View {
                 Text("Version")
                 Spacer()
                 Text("1.0.0")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.mfMuted)
             }
         }
     }
@@ -180,8 +184,8 @@ struct ProfileRow: View {
             userInfo
             Spacer()
             Image(systemName: "chevron.right")
-                .foregroundStyle(.secondary)
-                .font(.caption)
+                .foregroundStyle(Color.mfMuted)
+                .font(.mfCaption)
         }
         .padding(.vertical, 4)
     }
@@ -207,23 +211,23 @@ struct ProfileRow: View {
 
     private var initialsAvatar: some View {
         Circle()
-            .fill(Color.blue.opacity(0.2))
+            .fill(Color.mfPineTint)
             .frame(width: 50, height: 50)
             .overlay {
                 Text(initials)
-                    .font(.headline)
-                    .foregroundStyle(.blue)
+                    .font(.mfHeading)
+                    .foregroundStyle(Color.mfPine)
             }
     }
 
     private var userInfo: some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(displayName)
-                .font(.headline)
-                .foregroundStyle(.primary)
+                .font(.mfHeading)
+                .foregroundStyle(Color.mfInk)
             Text(email)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.mfCaption)
+                .foregroundStyle(Color.mfMuted)
         }
     }
 }

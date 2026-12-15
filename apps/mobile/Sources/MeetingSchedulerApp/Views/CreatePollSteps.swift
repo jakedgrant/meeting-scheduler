@@ -8,7 +8,7 @@ struct StepIntro: View {
     var body: some View {
         Section {
             Text(step.intro)
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.mfMuted)
                 .listRowBackground(Color.clear)
                 .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
         }
@@ -74,8 +74,8 @@ private struct FieldHeading<Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.mfFootnote)
+                .foregroundStyle(Color.mfMuted)
                 .accessibilityHidden(true)
 
             content
@@ -107,8 +107,8 @@ struct DeadlineStep: View {
 
                     VStack(alignment: .leading, spacing: 8) {
                         Text("Quick picks")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(.mfFootnote)
+                            .foregroundStyle(Color.mfMuted)
 
                         HStack(spacing: 8) {
                             ForEach(quickPicks.indices, id: \.self) { index in
@@ -146,7 +146,7 @@ struct DeadlineStep: View {
             Button(title) { model.dueDate = target }
                 .buttonStyle(.bordered)
                 .buttonBorderShape(.capsule)
-                .tint(.primary)
+                .tint(Color.mfInk)
         }
     }
 
@@ -188,7 +188,7 @@ struct EventPassStep: View {
             if let error = model.errorMessage {
                 Section {
                     Text(error)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(Color.mfDanger)
                 }
             }
         }
@@ -216,7 +216,7 @@ struct EventPassStep: View {
         } label: {
             HStack(spacing: 12) {
                 Text(title)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.mfMuted)
 
                 Spacer(minLength: 12)
 
