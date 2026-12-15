@@ -419,7 +419,9 @@ private struct PollDetailScreen: View {
     /// The two views of the poll: the viewer's own answers, and everyone's results.
     private var tabPickerSection: some View {
         Section {
-            Picker("Poll views", selection: Binding(get: { tab }, set: selectTab)) {
+            // A closure, not the `selectTab` method itself: Swift 6.3 crashes building the thunk for
+            // a method reference here.
+            Picker("Poll views", selection: Binding(get: { tab }, set: { selectTab($0) })) {
                 Text("Your answers").tag(PollTab.answers)
                 Text("Results").tag(PollTab.results)
             }
