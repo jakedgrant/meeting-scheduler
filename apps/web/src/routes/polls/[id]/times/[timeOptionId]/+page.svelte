@@ -152,7 +152,7 @@
 	.back-link {
 		background: none;
 		border: none;
-		color: #666;
+		color: var(--mf-muted);
 		text-decoration: none;
 		font-size: 0.875rem;
 		cursor: pointer;
@@ -162,7 +162,7 @@
 	}
 
 	.back-link:hover {
-		color: #333;
+		color: var(--mf-ink);
 	}
 
 	header h1 {
@@ -171,20 +171,20 @@
 	}
 
 	.time-option-info {
-		background: #f8f9fa;
+		background: var(--mf-sunken);
 		padding: 1rem;
-		border-radius: 8px;
+		border-radius: var(--mf-radius-card);
 		margin-bottom: 2rem;
 	}
 
 	.time-option-info .date {
-		font-weight: 500;
+		font-weight: 600;
 		font-size: 1.125rem;
 		margin-bottom: 0.25rem;
 	}
 
 	.time-option-info .time {
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 1rem;
 	}
 
@@ -197,9 +197,9 @@
 	.no-responses {
 		text-align: center;
 		padding: 3rem;
-		color: #666;
-		background: #f8f9fa;
-		border-radius: 8px;
+		color: var(--mf-muted);
+		background: var(--mf-sunken);
+		border-radius: var(--mf-radius-card);
 	}
 
 	.no-responses p {
@@ -208,18 +208,20 @@
 
 	.retry {
 		padding: 0.5rem 1rem;
-		border: 1px solid #c6c6c8;
-		border-radius: 6px;
-		background: white;
-		color: inherit;
+		min-height: 44px;
+		border: 1.5px solid var(--mf-field);
+		border-radius: var(--mf-radius-button);
+		background: var(--mf-card);
+		color: var(--mf-pine);
+		font-weight: 600;
 		font: inherit;
 		cursor: pointer;
 	}
 
 	.response-group {
-		background: white;
-		border-radius: 8px;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+		background: var(--mf-card);
+		border-radius: var(--mf-radius-card);
+		border: 1px solid var(--mf-line);
 		overflow: hidden;
 	}
 
@@ -234,23 +236,25 @@
 	}
 
 	.group-header.available {
-		background: #d4edda;
-		color: #155724;
+		background: var(--mf-yes);
+		color: var(--mf-on-yes);
 	}
 
 	.group-header.maybe {
-		background: #fff3cd;
-		color: #856404;
+		background: var(--mf-maybe);
+		color: var(--mf-on-maybe);
 	}
 
 	.group-header.unavailable {
-		background: #f8d7da;
-		color: #721c24;
+		background: var(--mf-no);
+		color: var(--mf-on-no);
 	}
 
+	/* No answer yet is an outline, as in the tally bar. */
 	.group-header.no_response {
-		background: #e5e5ea;
-		color: #48484a;
+		background: var(--mf-card);
+		color: var(--mf-muted);
+		border-bottom: 2px dashed var(--mf-no);
 	}
 
 	.status-icon {
@@ -265,7 +269,7 @@
 
 	.response-item {
 		padding: 0.875rem 1.25rem;
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--mf-line);
 		display: flex;
 		flex-direction: column;
 		gap: 0.25rem;
@@ -281,7 +285,7 @@
 
 	.note {
 		font-size: 0.875rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-style: italic;
 	}
 </style>

@@ -21,7 +21,7 @@ struct CopyButton: View {
                 showsCopied ? "Copied!" : "Copy",
                 systemImage: showsCopied ? "checkmark" : "doc.on.doc"
             )
-            .font(.caption)
+            .font(.mfCaption)
             .contentTransition(.opacity)
         }
         .buttonStyle(.bordered)

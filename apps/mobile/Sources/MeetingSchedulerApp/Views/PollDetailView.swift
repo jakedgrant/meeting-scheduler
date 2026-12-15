@@ -82,6 +82,7 @@ private struct PollDetailScreen: View {
         // The system draws the large title and collapses it into the inline title as the list
         // scrolls under the bar.
         .navigationTitle(model.displaysCurrentAccount ? (poll?.title ?? "Poll") : "Poll")
+        .meetfulBackground()
         #if os(iOS)
         .navigationBarTitleDisplayMode(.large)
         // The bottom toolbar holds this screen's actions, so the tab bar would stack under it.
@@ -271,7 +272,7 @@ private struct PollDetailScreen: View {
         }
         .accessibilityLabel(Text(title))
         // Prominent, so the bar draws it in the accent tint.
-        .buttonStyle(.borderedProminent)
+        .meetfulProminentButton()
         .disabled(!model.canSave)
     }
 
@@ -282,10 +283,10 @@ private struct PollDetailScreen: View {
         List {
             pollHeader(poll)
             if let error = model.loadError {
-                Text(error).font(.caption).foregroundStyle(.secondary)
+                Text(error).font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
             if let error = model.calendarError {
-                Text(error).font(.caption).foregroundStyle(.secondary)
+                Text(error).font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
             responseFeedbackSection
             pollInfoSection(poll)
@@ -311,10 +312,10 @@ private struct PollDetailScreen: View {
                 StatusBadge(status: poll.status)
                 if let description = poll.description, !description.isEmpty {
                     Text(description)
-                        .font(.body)
+                        .font(.mfBody)
                         // A fixed color: the hierarchical `.secondary` would resolve against the
                         // header's own secondary style and come out a step lighter.
-                        .foregroundStyle(Color.secondary)
+                        .foregroundStyle(Color.mfMuted)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -326,7 +327,7 @@ private struct PollDetailScreen: View {
         Section {
             if let location = poll.location {
                 Label(location, systemImage: "mappin")
-                    .font(.subheadline)
+                    .font(.mfSubheadline)
             }
             if let closesAt = poll.closesAt {
                 let isPastDue = model.deadlineStatus == .pastDue
@@ -334,20 +335,23 @@ private struct PollDetailScreen: View {
 
                 HStack {
                     Label("Response deadline", systemImage: isPastDue ? "exclamationmark.triangle.fill" : "calendar")
-                        .font(.subheadline)
+                        .font(.mfSubheadline)
                     Spacer()
                     Text(closesAt, style: .date)
-                        .font(.subheadline)
-                        .foregroundStyle(isPastDue ? .red : (isClosingSoon ? .orange : .secondary))
+                        .font(.mfSubheadline)
+                        .foregroundStyle(isPastDue ? Color.mfDanger : (isClosingSoon ? Color.mfInk : Color.mfMuted))
                 }
                 if isPastDue {
                     Text("Past due")
-                        .font(.caption)
-                        .foregroundStyle(.red)
+                        .font(.mfCaption)
+                        .foregroundStyle(Color.mfDanger)
                 } else if isClosingSoon {
                     Text("Closes soon!")
-                        .font(.caption)
-                        .foregroundStyle(.orange)
+                        .font(.mfCaption)
+                        .fontWeight(.semibold)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.mfWarnBg, in: Capsule())
                 }
             }
         }
@@ -386,17 +390,17 @@ private struct PollDetailScreen: View {
         if !model.calendarCheck.failedSources.isEmpty {
             VStack(alignment: .leading, spacing: 6) {
                 Text("\(sourceNames(model.calendarCheck.failedSources)) couldn't be checked. Options marked \"Couldn't check\" may still conflict.")
-                    .font(.caption)
+                    .font(.mfCaption)
                 Button("Retry calendar check") {
                     Task { await model.retryCalendarCheck() }
                 }
-                .font(.caption)
+                .font(.mfCaption)
                 .disabled(model.isCheckingCalendar)
             }
         } else if !model.calendarCheck.checkedSources.isEmpty {
             Text("Checked \(sourceNames(model.calendarCheck.checkedSources)).")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.mfCaption)
+                .foregroundStyle(Color.mfMuted)
         }
     }
 
@@ -447,12 +451,12 @@ private struct PollDetailScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
                         Text("Add a comment (optional)")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(.mfSubheadline)
+                            .foregroundStyle(Color.mfMuted)
                         Spacer()
                         Text("\(editor.comment.count)/\(PollDetailModel.maxCommentLength)")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
+                            .font(.mfCaption)
+                            .foregroundStyle(Color.mfMuted)
                     }
                     TextField(
                         "e.g., I'm flexible on timing, or I can only attend virtually...",
@@ -463,8 +467,8 @@ private struct PollDetailScreen: View {
                     .disabled(!model.canEditAvailability)
                     if let commentError = model.commentError {
                         Text(commentError)
-                            .font(.caption)
-                            .foregroundStyle(.red)
+                            .font(.mfCaption)
+                            .foregroundStyle(Color.mfDanger)
                     }
                 }
             }
@@ -476,7 +480,7 @@ private struct PollDetailScreen: View {
     private var closedNoticeSection: some View {
         if model.myParticipant != nil && !model.acceptsResponses {
             Section {
-                Text("This poll is closed. Your draft is retained.").font(.caption).foregroundStyle(.secondary)
+                Text("This poll is closed. Your draft is retained.").font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
         }
     }
@@ -484,11 +488,11 @@ private struct PollDetailScreen: View {
     @ViewBuilder
     private var responseFeedbackSection: some View {
         if let actionError = model.actionError {
-            Section { Text(actionError).foregroundStyle(.red).accessibilityIdentifier("poll-action-error") }
+            Section { Text(actionError).foregroundStyle(Color.mfDanger).accessibilityIdentifier("poll-action-error") }
         }
         if let message = editor.errorMessage {
             Section {
-                Text(message).foregroundStyle(.red).accessibilityIdentifier("availability-save-error")
+                Text(message).foregroundStyle(Color.mfDanger).accessibilityIdentifier("availability-save-error")
                 if model.myParticipant != nil, editor.saved == nil || editor.needsConflictReview {
                     Button(editor.needsConflictReview ? "Load Latest Saved Responses" : "Retry Loading Responses") {
                         model.reloadSavedResponses()
@@ -498,7 +502,7 @@ private struct PollDetailScreen: View {
             }
         }
         if editor.didSave && editor.isSaved {
-            Section { Label("Responses saved", systemImage: "checkmark.circle").foregroundStyle(.green) }
+            Section { Label("Responses saved", systemImage: "checkmark.circle").foregroundStyle(Color.mfPine) }
         }
     }
 
@@ -510,7 +514,7 @@ private struct PollDetailScreen: View {
                     HStack {
                         Spacer()
                         Text("Close Poll")
-                            .foregroundStyle(.red)
+                            .foregroundStyle(Color.mfDanger)
                         Spacer()
                     }
                 }
@@ -532,11 +536,12 @@ struct ParticipantRow: View {
                 Text(participant.displayName)
                 if isCurrentUser {
                     Text("You")
-                        .font(.caption)
+                        .font(.mfCaption)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 2)
-                        .background(.blue)
-                        .foregroundStyle(.white)
+                        .fontWeight(.semibold)
+                        .background(Color.mfPine)
+                        .foregroundStyle(Color.mfOnPine)
                         .clipShape(Capsule())
                 }
             }
@@ -547,12 +552,12 @@ struct ParticipantRow: View {
                     Text("Not submitted")
                 }
             }
-            .font(.caption)
-            .foregroundStyle(.secondary)
+            .font(.mfCaption)
+            .foregroundStyle(Color.mfMuted)
             if let comment = participant.comment, !comment.isEmpty {
                 Text(comment)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.mfCaption)
+                    .foregroundStyle(Color.mfMuted)
                     .italic()
             }
         }
@@ -577,7 +582,7 @@ struct FinalDateDisplay: View {
         VStack(spacing: 12) {
             HStack {
                 Text("Final Meeting Time Selected")
-                    .font(.headline)
+                    .font(.mfHeading)
 
                 Spacer()
 
@@ -586,47 +591,37 @@ struct FinalDateDisplay: View {
                         Image(systemName: "calendar.badge.plus")
                         Text("Add to Calendar")
                     }
-                    .font(.subheadline)
+                    .font(.mfSubheadline)
                     .fontWeight(.medium)
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
-                    .background(Color.blue)
-                    .foregroundColor(.white)
-                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .background(Color.mfPine)
+                    .foregroundStyle(Color.mfOnPine)
+                    .clipShape(RoundedRectangle(cornerRadius: MeetfulRadius.button))
                 }
                 .disabled(addState == .adding)
             }
 
+            // The day picked: pine, with the marigold dot for the day that works.
             VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    Image(systemName: "calendar")
-                        .foregroundStyle(.white)
+                HStack(spacing: 10) {
+                    Circle()
+                        .fill(Color.mfMarigold)
+                        .frame(width: 10, height: 10)
+                        .accessibilityHidden(true)
                     Text(event.allDayDate?.pickerDate() ?? event.start, style: .date)
-                        .font(.title3)
-                        .fontWeight(.semibold)
-                        .foregroundStyle(.white)
+                        .font(.mfTitle)
                 }
 
                 if event.allDayDate == nil {
-                    HStack {
-                        Image(systemName: "clock")
-                            .foregroundStyle(.white)
-                        Text("\(event.start, style: .time) - \(event.end, style: .time)")
-                            .font(.body)
-                            .foregroundStyle(.white)
-                    }
+                    Text("\(event.start, style: .time) - \(event.end, style: .time)")
+                        .font(.mfBody)
                 }
             }
-            .padding()
+            .foregroundStyle(Color.mfOnPine)
+            .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(
-                LinearGradient(
-                    colors: [Color(red: 0.4, green: 0.49, blue: 0.92), Color(red: 0.46, green: 0.29, blue: 0.64)],
-                    startPoint: .topLeading,
-                    endPoint: .bottomTrailing
-                )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: 12))
+            .background(Color.mfPine, in: RoundedRectangle(cornerRadius: MeetfulRadius.card))
         }
         .alert("Add to Calendar", isPresented: $showAddToCalendarAlert) {
             Button("Add Event", role: nil, action: onAdd)
@@ -665,12 +660,12 @@ struct FinalDateSelectionView: View {
     var body: some View {
         VStack(spacing: 12) {
             Text("Select Final Meeting Time")
-                .font(.headline)
+                .font(.mfHeading)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             Text("Choose the best time based on availability:")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+                .font(.mfSubheadline)
+                .foregroundStyle(Color.mfMuted)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             ForEach(sortedTimeOptions) { option in
@@ -701,17 +696,17 @@ struct FinalDateOptionRow: View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 4) {
                 Text(option.displayDate(pollTimeZone: pollTimeZone), style: .date)
-                    .font(.headline)
-                    .foregroundStyle(.primary)
+                    .font(.mfHeading)
+                    .foregroundStyle(Color.mfInk)
 
                 if option.isAllDay {
                     Text("All day")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                 } else {
                     Text("\(option.startTime, style: .time) - \(option.endTime, style: .time)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                 }
             }
 
@@ -735,29 +730,42 @@ struct FinalDateOptionRow: View {
 
 // MARK: - ResponseCount
 
+/// A count, or an answer's icon, in that answer's color. No response is a dashed outline.
 struct ResponseCount: View {
-    let count: Int
+    private let label: Text
     let outcome: ResponseOutcome
 
-    private var backgroundColor: Color {
-        foregroundColor.opacity(0.2)
+    @ScaledMetric(relativeTo: .caption) private var diameter = 24.0
+
+    init(count: Int, outcome: ResponseOutcome) {
+        self.label = Text("\(count)").font(.mfCaption).fontWeight(.semibold)
+        self.outcome = outcome
     }
 
-    private var foregroundColor: Color {
-        switch outcome {
-        case .answered(let status): status.tint
-        case .noResponse: .gray
-        }
+    /// The outcome's own icon in place of a count.
+    init(iconFor outcome: ResponseOutcome) {
+        self.label = Text(Image(systemName: outcome.symbolName)).font(.caption2.weight(.bold))
+        self.outcome = outcome
     }
 
     var body: some View {
-        Text("\(count)")
-            .font(.caption)
-            .fontWeight(.medium)
-            .frame(width: 24, height: 24)
-            .background(backgroundColor)
-            .foregroundStyle(foregroundColor)
-            .clipShape(Circle())
+        label
+            .padding(.horizontal, 4)
+            .frame(minWidth: diameter, minHeight: diameter)
+            .foregroundStyle(foreground)
+            .background {
+                switch outcome {
+                case .answered(let status): Capsule().fill(status.tint)
+                case .noResponse: Capsule().strokeBorder(Color.mfNo, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
+                }
+            }
+    }
+
+    private var foreground: Color {
+        switch outcome {
+        case .answered(let status): status.onTint
+        case .noResponse: .mfMuted
+        }
     }
 }
 

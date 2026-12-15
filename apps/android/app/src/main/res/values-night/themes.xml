@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The dark launch window: the night colors give the ground and pine. -->
+    <style name="Theme.MeetingScheduler" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/mf_paper</item>
+        <item name="android:colorAccent">@color/mf_pine</item>
+        <item name="android:statusBarColor">@color/mf_paper</item>
+    </style>
+</resources>

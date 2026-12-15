@@ -33,6 +33,7 @@ private struct CreatePollFlow: View {
         NavigationStack {
             stepContent
                 .navigationTitle(model.step == .share ? "" : model.step.title)
+                .meetfulBackground()
                 .navigationSubtitle(model.step.stepLabel)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(model.step == .share ? .inline : .large)
@@ -107,7 +108,7 @@ private struct CreatePollFlow: View {
             Button(action: model.advance) {
                 Label("Continue", systemImage: "chevron.right")
             }
-            .buttonStyle(.borderedProminent)
+            .meetfulProminentButton()
             .disabled(!model.canAdvance)
         case .eventPass:
             Button { model.create() } label: {
@@ -117,7 +118,7 @@ private struct CreatePollFlow: View {
                     Label(model.mustResolvePending ? "Retry Creation" : "Create Poll", systemImage: "checkmark")
                 }
             }
-            .buttonStyle(.borderedProminent)
+            .meetfulProminentButton()
             .disabled(!model.canSubmit)
         case .share:
             Button {

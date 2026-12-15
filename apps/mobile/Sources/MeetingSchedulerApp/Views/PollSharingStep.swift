@@ -32,16 +32,16 @@ struct PollSharingStep: View {
         VStack(spacing: 8) {
             Image(systemName: "checkmark")
                 .font(.system(size: 28, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(Color.mfOnPine)
                 .frame(width: 64, height: 64)
-                .background(.orange, in: Circle())
+                .background(Color.mfPine, in: Circle())
                 .accessibilityHidden(true)
 
             Text("Poll created")
-                .font(.title.bold())
+                .font(.mfDisplay)
 
             Text("\(poll.title) is live. Share it any way you like.")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(Color.mfMuted)
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
@@ -54,7 +54,7 @@ struct PollSharingStep: View {
             VStack(spacing: 12) {
                 HStack {
                     Text("Share code")
-                        .font(.headline)
+                        .font(.mfHeading)
                     Spacer()
                     CopyButton { UIPasteboard.general.string = poll.shareCode }
                 }
@@ -69,8 +69,8 @@ struct PollSharingStep: View {
                     .accessibilityLabel("Share code \(poll.shareCode.map(String.init).joined(separator: " "))")
 
                 Text("People can enter this code to join your poll.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.mfFootnote)
+                    .foregroundStyle(Color.mfMuted)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 4)
@@ -82,7 +82,7 @@ struct PollSharingStep: View {
             VStack(spacing: 12) {
                 HStack {
                     Text("Share link")
-                        .font(.headline)
+                        .font(.mfHeading)
                     Spacer()
                     CopyButton { UIPasteboard.general.string = link }
                 }
@@ -113,7 +113,7 @@ struct PollSharingStep: View {
         Section {
             VStack(spacing: 14) {
                 Text("QR code")
-                    .font(.headline)
+                    .font(.mfHeading)
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 if let qrImage = qrCode.uiImage {

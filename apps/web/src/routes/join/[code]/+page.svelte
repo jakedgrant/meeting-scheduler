@@ -59,16 +59,18 @@
 		align-items: center;
 		min-height: 100vh;
 		padding: 1rem;
-		background: #f5f5f5;
+		box-sizing: border-box;
 	}
 
 	.join-card {
-		background: white;
-		border-radius: 12px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 2rem;
 		width: 100%;
 		max-width: 400px;
-		box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+		box-sizing: border-box;
+		box-shadow: var(--mf-shadow);
 	}
 
 	h1 {
@@ -80,7 +82,7 @@
 	.subtitle {
 		margin: 0 0 1.5rem;
 		text-align: center;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	form {
@@ -89,27 +91,14 @@
 		gap: 0.75rem;
 	}
 
-	input {
-		padding: 0.625rem;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		font-size: 1rem;
-	}
-
-	.btn {
-		padding: 0.625rem 1rem;
-		border-radius: 6px;
-		font-size: 1rem;
-		font-weight: 500;
-		cursor: pointer;
-		border: none;
-		background: #007bff;
-		color: white;
+	label {
+		font-size: 0.875rem;
+		font-weight: 600;
 	}
 
 	.error {
 		margin: 0;
-		color: #c0392b;
+		color: var(--mf-danger);
 		font-size: 0.875rem;
 		text-align: center;
 	}

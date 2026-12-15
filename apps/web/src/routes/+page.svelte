@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { user } from '$lib/stores/auth';
+	import Logo from '$lib/components/Logo.svelte';
 
 	$effect(() => {
 		if ($user) {
@@ -11,7 +12,7 @@
 
 <div class="landing">
 	<header>
-		<div class="logo">Meetful</div>
+		<Logo />
 		<nav>
 			<a href="/auth">Sign In</a>
 		</nav>
@@ -59,16 +60,11 @@
 		justify-content: space-between;
 		align-items: center;
 		padding: 1rem 2rem;
-		border-bottom: 1px solid #eee;
-	}
-
-	.logo {
-		font-weight: 600;
-		font-size: 1.25rem;
+		border-bottom: 1px solid var(--mf-line);
 	}
 
 	nav a {
-		color: #007bff;
+		font-weight: 600;
 		text-decoration: none;
 	}
 
@@ -85,13 +81,13 @@
 	}
 
 	h1 {
-		font-size: 2.5rem;
+		font-size: clamp(2rem, 6vw, 2.75rem);
 		margin: 0 0 1rem;
 	}
 
 	.tagline {
 		font-size: 1.25rem;
-		color: #666;
+		color: var(--mf-muted);
 		margin: 0 0 2rem;
 	}
 
@@ -100,21 +96,9 @@
 	}
 
 	.btn {
-		display: inline-block;
-		padding: 1rem 2rem;
-		border-radius: 8px;
-		text-decoration: none;
-		font-weight: 500;
+		min-height: 52px;
+		padding: 0 2rem;
 		font-size: 1.125rem;
-	}
-
-	.btn.primary {
-		background: #007bff;
-		color: white;
-	}
-
-	.btn.primary:hover {
-		background: #0056b3;
 	}
 
 	.features {
@@ -124,20 +108,28 @@
 		text-align: left;
 	}
 
+	.feature {
+		padding: 1.5rem;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
+	}
+
 	.feature h3 {
 		margin: 0 0 0.5rem;
+		font-size: 1.25rem;
 	}
 
 	.feature p {
 		margin: 0;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	footer {
 		padding: 2rem;
 		text-align: center;
-		border-top: 1px solid #eee;
-		color: #999;
+		border-top: 1px solid var(--mf-line);
+		color: var(--mf-muted);
 	}
 
 	footer a {

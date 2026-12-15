@@ -11,10 +11,13 @@ public struct AppRootView: View {
 
     public init(services: AppServices) {
         self.services = services
+        MeetfulFonts.applyNavigationBarAppearance()
     }
 
     public var body: some View {
         ContentView(pendingPollLink: $pendingPollLink)
+            .font(.mfBody)
+            .tint(.mfPine)
             .appServices(services)
             .onOpenURL { url in
                 if let link = PollLink(url: url) {

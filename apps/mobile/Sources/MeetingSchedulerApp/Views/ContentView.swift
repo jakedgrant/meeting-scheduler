@@ -26,6 +26,8 @@ struct ContentView: View {
 
     private var loadingView: some View {
         ProgressView("Loading...")
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color.mfPaper)
     }
 
     /// Onboarding comes before the Meets tab. A poll link opened meanwhile waits for the tab.

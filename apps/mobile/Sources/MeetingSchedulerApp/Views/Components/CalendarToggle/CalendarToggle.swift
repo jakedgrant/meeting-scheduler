@@ -6,7 +6,7 @@ struct CalendarToggle: View {
     let iconColor: Color
     let title: String
     let subtitle: String
-    var subtitleColor: Color = .secondary
+    var subtitleColor: Color = .mfMuted
 
     var body: some View {
         Toggle(isOn: $isOn) {
@@ -15,9 +15,9 @@ struct CalendarToggle: View {
                     .foregroundStyle(iconColor)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.body)
+                        .font(.mfBody)
                     Text(subtitle)
-                        .font(.caption)
+                        .font(.mfCaption)
                         .foregroundStyle(subtitleColor)
                 }
             }
@@ -54,7 +54,7 @@ struct CalendarToggle: View {
         iconColor: .red,
         title: "Google Calendar",
         subtitle: "Connected",
-        subtitleColor: .green
+        subtitleColor: Color.mfPine
     )
     .padding()
 }

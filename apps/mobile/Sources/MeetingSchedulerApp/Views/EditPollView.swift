@@ -38,13 +38,14 @@ struct EditPollView: View {
                 }
                 if let error = draft.validationError(now: clock.now) ?? model.editError {
                     Section {
-                        Text(error).foregroundStyle(.red)
+                        Text(error).foregroundStyle(Color.mfDanger)
                     }
                 }
             }
             .disabled(model.isChangingPoll)
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle("Edit Poll")
+            .meetfulBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

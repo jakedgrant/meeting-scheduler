@@ -3,6 +3,10 @@
 	import { authLoading } from '$lib/stores/auth';
 	import { mountClientSession } from '$lib/client-session';
 	import favicon from '$lib/assets/favicon.svg';
+	import '@fontsource-variable/inter';
+	import '@fontsource-variable/bricolage-grotesque/opsz.css';
+	import '$lib/styles/app.css';
+	import { designTokens } from '$lib/design-tokens';
 
 	let { children } = $props();
 
@@ -11,6 +15,8 @@
 
 <svelte:head>
 	<link rel="icon" href={favicon} />
+	<meta name="theme-color" content={designTokens.color.paper.light} media="(prefers-color-scheme: light)" />
+	<meta name="theme-color" content={designTokens.color.paper.dark} media="(prefers-color-scheme: dark)" />
 	<title>Meetful</title>
 </svelte:head>
 
@@ -25,13 +31,8 @@
 {/if}
 
 <style>
-	:global(body) {
-		margin: 0;
-		font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
-		-webkit-font-smoothing: antialiased;
-	}
-
 	.loading {
+		color: var(--mf-muted);
 		display: flex;
 		justify-content: center;
 		align-items: center;

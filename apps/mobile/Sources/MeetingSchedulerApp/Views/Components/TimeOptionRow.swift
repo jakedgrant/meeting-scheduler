@@ -48,11 +48,11 @@ struct TimeOptionRow: View {
             Button(action: onShowResponses) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(TimeOptionLabel.date(of: option, pollTimeZone: pollTimeZone, now: now))
-                        .font(.body)
+                        .font(.mfBody)
                         .fontWeight(.semibold)
                     Text(timeText)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                 }
                 .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -82,8 +82,8 @@ struct TimeOptionRow: View {
             ConflictRow(conflicts: conflicts, action: onShowConflicts)
         case .unchecked:
             Label("Couldn't check", systemImage: "questionmark.circle")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+                .font(.mfFootnote)
+                .foregroundStyle(Color.mfMuted)
         }
     }
 }
@@ -130,18 +130,19 @@ private struct ResponseButton: View {
 
     var body: some View {
         let scale = scalesWithText ? textScale : 1
+        let shape = RoundedRectangle(cornerRadius: MeetfulRadius.button)
         Button(action: action) {
             Image(systemName: status.symbolName)
-                .font(.system(size: (isSelected ? 18 : 16) * scale, weight: .medium))
-                .foregroundStyle(isSelected ? status.tint : .secondary)
-                .frame(minWidth: 44, maxWidth: scalesWithText ? .infinity : nil, minHeight: 36 * scale)
-                .background(isSelected ? status.tint.opacity(0.15) : .clear, in: .rect(cornerRadius: 8))
+                .font(.system(size: 18 * scale, weight: isSelected ? .bold : .semibold))
+                .foregroundStyle(isSelected ? status.onTint : Color.mfMuted)
+                .frame(minWidth: 44, maxWidth: scalesWithText ? .infinity : nil, minHeight: 44 * scale)
+                .background(isSelected ? status.tint : Color.mfCard, in: shape)
                 .overlay {
                     if !isSelected {
-                        RoundedRectangle(cornerRadius: 8).strokeBorder(.separator, lineWidth: 0.5)
+                        shape.strokeBorder(Color.mfField, lineWidth: 1.5)
                     }
                 }
-                .contentShape(.rect(cornerRadius: 8))
+                .contentShape(shape)
         }
         .buttonStyle(.plain)
         .accessibilityLabel(status.answerLabel)
@@ -162,7 +163,7 @@ private struct ConflictRow: View {
                 Image(systemName: "calendar.badge.exclamationmark")
                     .font(.system(size: 16))
                 Text(TimeOptionLabel.conflict(conflicts))
-                    .font(.footnote)
+                    .font(.mfFootnote)
                     .lineLimit(2)
                     .truncationMode(.tail)
                     .multilineTextAlignment(.leading)
@@ -170,11 +171,11 @@ private struct ConflictRow: View {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 14, weight: .semibold))
             }
-            .foregroundStyle(.orange)
+            .foregroundStyle(Color.mfInk)
             .padding(.vertical, 8)
             .padding(.horizontal, 10)
-            .background(Color.orange.opacity(0.15), in: .rect(cornerRadius: 8))
-            .contentShape(.rect(cornerRadius: 8))
+            .background(Color.mfWarnBg, in: .rect(cornerRadius: MeetfulRadius.field))
+            .contentShape(.rect(cornerRadius: MeetfulRadius.field))
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
@@ -186,8 +187,8 @@ private struct ConflictRow: View {
 
 // MARK: - ResponseTallyBar
 
-/// Everyone's answers as green, orange, red and grey (no response) segments, each its share of
-/// the participants.
+/// Everyone's answers as blue, orange and gray segments, and a dashed outline for no response,
+/// each its share of the participants.
 struct ResponseTallyBar: View {
     let summary: ResponseSummary
 
@@ -195,28 +196,43 @@ struct ResponseTallyBar: View {
         GeometryReader { proxy in
             let segments = summary.tallySegments
             let total = segments.reduce(0) { $0 + $1.count }
-            let gaps = CGFloat(max(segments.count - 1, 0)) * 2
-            HStack(spacing: 2) {
+            let gaps = CGFloat(max(segments.count - 1, 0)) * 3
+            HStack(spacing: 3) {
                 if segments.isEmpty {
-                    RoundedRectangle(cornerRadius: 2).fill(.separator)
+                    Capsule().fill(Color.mfLine)
                 } else {
                     ForEach(segments, id: \.outcome) { segment in
-                        RoundedRectangle(cornerRadius: 2)
-                            .fill(segment.outcome.tint)
+                        TallySegment(outcome: segment.outcome)
                             .frame(width: (proxy.size.width - gaps) * CGFloat(segment.count) / CGFloat(total))
                     }
                 }
             }
+            .clipShape(Capsule())
         }
-        .frame(height: 4)
+        .frame(height: 8)
         .accessibilityElement()
         .accessibilityLabel(summary.tallyLabel)
     }
 }
 
+/// One answer's share of the tally bar. No response is an outline, so it reads apart from No.
+private struct TallySegment: View {
+    let outcome: ResponseOutcome
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 2)
+        switch outcome {
+        case .answered(let status):
+            shape.fill(status.tint)
+        case .noResponse:
+            shape.strokeBorder(Color.mfNo, style: StrokeStyle(lineWidth: 2, dash: [3, 2]))
+        }
+    }
+}
+
 // MARK: - AvailabilityStatus
 
-private extension AvailabilityStatus {
+extension AvailabilityStatus {
     var symbolName: String {
         switch self {
         case .available: "checkmark"
@@ -227,21 +243,32 @@ private extension AvailabilityStatus {
 }
 
 extension ResponseOutcome {
-    /// The answer's color; no response shares the empty track's grey.
-    var tint: AnyShapeStyle {
+    /// The answer's icon; a dash for no response.
+    var symbolName: String {
         switch self {
-        case .answered(let status): AnyShapeStyle(status.tint)
-        case .noResponse: AnyShapeStyle(.separator)
+        case .answered(let status): status.symbolName
+        case .noResponse: "minus"
         }
     }
 }
 
 extension AvailabilityStatus {
+    /// Blue, orange and gray step from dark to light, so people with red-green color blindness
+    /// can tell them apart. Each answer also carries an icon and a word.
     var tint: Color {
         switch self {
-        case .available: .green
-        case .maybe: .orange
-        case .unavailable: .red
+        case .available: .mfYes
+        case .maybe: .mfMaybe
+        case .unavailable: .mfNo
+        }
+    }
+
+    /// The icon and text color on ``tint``.
+    var onTint: Color {
+        switch self {
+        case .available: .mfOnYes
+        case .maybe: .mfOnMaybe
+        case .unavailable: .mfOnNo
         }
     }
 

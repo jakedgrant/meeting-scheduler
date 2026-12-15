@@ -23,6 +23,7 @@ What the clients share:
 
 - `packages/shared-config/entitlements.json` lists each tier's limits. The database tests check the creation command against it, the web reads its limits from it, and the iOS and Android tests check their copies against it.
 - `packages/shared-config/date-time-fixtures.json` holds the date and time cases the database and each client's tests check; see [the date/time contract](docs/date-time-contract.md).
+- `packages/shared-config/design-tokens.json` holds Meetful's colors, light and dark, and its corner radii. `npm run generate:design-tokens` at the repository root writes them into `apps/web/src/lib/styles/tokens.css`, the iOS `MeetfulTokens.generated.swift` and `AccentColor`, and the Android `MeetfulTokens.kt` and `meetful_colors.xml`. Don't edit those files by hand; web CI runs `npm run check:design-tokens` and fails if one is stale.
 - `npm run generate:database-types` at the repository root generates `apps/web/src/lib/database.types.ts` from the migrations. The web checks each `json` function result in `rpc-results.ts` before using it.
 
 Each client builds its services in one place and passes them to its screens:

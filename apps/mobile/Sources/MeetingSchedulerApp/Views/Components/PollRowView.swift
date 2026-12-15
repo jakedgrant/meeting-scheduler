@@ -19,7 +19,7 @@ struct PollRowView: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 Text(poll.title)
-                    .font(.headline)
+                    .font(.mfHeading)
 
                 if isOwner {
                     OwnerBadge()
@@ -32,26 +32,26 @@ struct PollRowView: View {
 
             if let description = poll.description {
                 Text(description)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.mfSubheadline)
+                    .foregroundStyle(Color.mfMuted)
                     .lineLimit(2)
             }
 
             HStack {
                 if let range = timeRange {
                     Text(pollService.formatTimeRange(earliest: range.earliest, latest: range.latest))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.mfCaption)
+                        .foregroundStyle(Color.mfMuted)
                 } else {
                     Text("No time options")
-                        .font(.caption)
+                        .font(.mfCaption)
                         .foregroundStyle(.tertiary)
                 }
 
                 Spacer()
 
                 Text("^[\(participantCount) participant](inflect: true)")
-                    .font(.caption)
+                    .font(.mfCaption)
                     .foregroundStyle(.tertiary)
             }
         }

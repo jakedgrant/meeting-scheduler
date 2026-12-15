@@ -126,7 +126,7 @@
 
 <style>
 	.updated {
-		color: #777;
+		color: var(--mf-muted);
 		margin-top: -0.5rem;
 	}
 </style>

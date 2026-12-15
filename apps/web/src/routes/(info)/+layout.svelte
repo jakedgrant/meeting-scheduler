@@ -1,10 +1,12 @@
 <script lang="ts">
+	import Logo from '$lib/components/Logo.svelte';
+
 	let { children } = $props();
 </script>
 
 <div class="page">
 	<header>
-		<a class="logo" href="/">Meetful</a>
+		<a class="logo" href="/"><Logo /></a>
 		<nav>
 			<a href="/about">About</a>
 			<a href="/privacy">Privacy</a>
@@ -25,7 +27,6 @@
 		min-height: 100vh;
 		display: flex;
 		flex-direction: column;
-		color: #1c1c1e;
 		line-height: 1.6;
 	}
 
@@ -35,13 +36,10 @@
 		align-items: center;
 		gap: 1rem;
 		padding: 1rem 2rem;
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--mf-line);
 	}
 
 	.logo {
-		font-weight: 600;
-		font-size: 1.25rem;
-		color: inherit;
 		text-decoration: none;
 	}
 
@@ -50,11 +48,8 @@
 		gap: 1.25rem;
 	}
 
-	a {
-		color: #007bff;
-	}
-
 	nav a {
+		font-weight: 600;
 		text-decoration: none;
 	}
 
@@ -94,8 +89,8 @@
 	footer {
 		padding: 2rem;
 		text-align: center;
-		border-top: 1px solid #eee;
-		color: #999;
+		border-top: 1px solid var(--mf-line);
+		color: var(--mf-muted);
 	}
 
 	@media (max-width: 480px) {

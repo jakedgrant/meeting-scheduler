@@ -43,12 +43,7 @@ private struct BackSwipe: ViewModifier {
     }
 }
 
-extension Color {
-    /// Meetful's orange, #F7931E.
-    static let brandOrange = Color(red: 247 / 255, green: 147 / 255, blue: 30 / 255)
-}
-
-/// The chrome both steps share: the step header and progress bar, the serif title and
+/// The chrome both steps share: the step header and progress bar, the title and
 /// subtitle above scrolling content, and the primary button pinned to the bottom.
 struct OnboardingStepLayout<Content: View>: View {
     static var stepCount: Int { 2 }
@@ -61,7 +56,6 @@ struct OnboardingStepLayout<Content: View>: View {
     let onSkip: () -> Void
     @ViewBuilder let content: () -> Content
 
-    @ScaledMetric(relativeTo: .largeTitle) private var titleSize = 30.0
     @ScaledMetric(relativeTo: .body) private var buttonHeight = 54.0
 
     var body: some View {
@@ -70,13 +64,13 @@ struct OnboardingStepLayout<Content: View>: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     Text(title)
-                        .font(.system(size: titleSize, design: .serif))
-                        .foregroundStyle(.primary)
+                        .font(.mfDisplay)
+                        .foregroundStyle(Color.mfInk)
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
                     Text(subtitle)
-                        .font(.body)
-                        .foregroundStyle(.secondary)
+                        .font(.mfBody)
+                        .foregroundStyle(Color.mfMuted)
                         .fixedSize(horizontal: false, vertical: true)
                         .padding(.top, 8)
                     content()
@@ -90,7 +84,7 @@ struct OnboardingStepLayout<Content: View>: View {
             .scrollBounceBehavior(.basedOnSize)
         }
         .safeAreaInset(edge: .bottom) { primaryButton }
-        .background(Color(.systemGroupedBackground))
+        .background(Color.mfPaper)
         .toolbar(.hidden, for: .navigationBar)
     }
 
@@ -98,17 +92,17 @@ struct OnboardingStepLayout<Content: View>: View {
         VStack(spacing: 12) {
             HStack {
                 Text("Step \(step) of \(Self.stepCount)")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.mfFootnote)
+                    .foregroundStyle(Color.mfMuted)
                 Spacer()
                 Button("Skip", action: onSkip)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                    .font(.mfBody)
+                    .foregroundStyle(Color.mfMuted)
             }
             HStack(spacing: 8) {
                 ForEach(1...Self.stepCount, id: \.self) { segment in
                     RoundedRectangle(cornerRadius: 2)
-                        .fill(segment <= step ? Color.brandOrange : Color(.systemGray5))
+                        .fill(segment <= step ? Color.mfPine : Color.mfLine)
                         .frame(height: 4)
                 }
             }
@@ -121,16 +115,16 @@ struct OnboardingStepLayout<Content: View>: View {
     private var primaryButton: some View {
         Button(action: onPrimary) {
             Text(primaryTitle)
-                .font(.headline)
-                .foregroundStyle(Color(.systemBackground))
+                .font(.mfHeading)
+                .foregroundStyle(Color.mfOnPine)
                 .frame(maxWidth: .infinity, minHeight: buttonHeight)
-                .background(Color.primary, in: Capsule())
+                .background(Color.mfPine, in: Capsule())
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
         .padding(.horizontal, 24)
         .padding(.bottom, 8)
-        .background(Color(.systemGroupedBackground))
+        .background(Color.mfPaper)
     }
 }
 

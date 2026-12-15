@@ -77,18 +77,14 @@
 </dialog>
 
 <style>
-	dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; border: 0; border-radius: 1rem; padding: 1.5rem; color: #222; }
+	dialog { width: min(36rem, calc(100% - 2rem)); max-height: calc(100dvh - 2rem); box-sizing: border-box; border: 0; border-radius: 1rem; padding: 1.5rem; color: var(--mf-ink); }
 	dialog::backdrop { background: rgb(0 0 0 / 45%); }
 	header { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: 1.5rem; }
 	h2 { font-size: 1.25rem; margin: 0; }
 	fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: .5rem; min-width: 0; }
 	label { margin-top: .75rem; font-weight: 500; }
-	input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: .75rem; border: 1px solid #aaa; border-radius: .5rem; font: inherit; }
+	input:not([type='checkbox']), textarea { width: 100%; box-sizing: border-box; padding: .75rem; border: 1px solid var(--mf-field); border-radius: .5rem; font: inherit; }
 	.deadline-toggle { display: flex; align-items: center; gap: .5rem; }
-	p { font-size: .875rem; color: #555; }
-	.btn { padding: .5rem 1rem; border-radius: 6px; font-size: .875rem; font-weight: 500; cursor: pointer; border: 0; }
-	.primary { background: #007bff; color: white; }
-	.secondary { background: #f5f5f5; color: #333; }
-	.btn:disabled { opacity: .6; cursor: not-allowed; }
-	.error { color: #b42318; }
+	p { font-size: .875rem; color: var(--mf-muted); }
+	.error { color: var(--mf-danger); }
 </style>

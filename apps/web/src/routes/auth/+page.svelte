@@ -5,6 +5,7 @@
 	onDestroy(() => work.dispose());
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import Logo from '$lib/components/Logo.svelte';
 	import { user, signInWithGoogle, signInWithApple, signInWithMagicLink } from '$lib/stores/auth';
 
 	let email = $state('');
@@ -75,6 +76,7 @@
 
 <div class="auth-container">
 	<div class="auth-card">
+		<div class="mark"><Logo size={48} wordmark={false} /></div>
 		<h1>Meetful</h1>
 		<p class="subtitle">Find the perfect meeting time for everyone</p>
 
@@ -106,7 +108,7 @@
 				placeholder="Enter your email"
 				disabled={loading}
 			/>
-			<button type="submit" class="magic-link-button" disabled={loading}>
+			<button type="submit" class="btn primary" disabled={loading}>
 				{loading ? 'Sending...' : 'Send Magic Link'}
 			</button>
 		</form>
@@ -120,16 +122,24 @@
 		align-items: center;
 		min-height: 100vh;
 		padding: 1rem;
-		background: #f5f5f5;
+		box-sizing: border-box;
 	}
 
 	.auth-card {
-		background: white;
-		border-radius: 12px;
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-card);
 		padding: 2rem;
 		width: 100%;
 		max-width: 400px;
-		box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
+		box-sizing: border-box;
+		box-shadow: var(--mf-shadow);
+	}
+
+	.mark {
+		display: flex;
+		justify-content: center;
+		margin-bottom: 0.75rem;
 	}
 
 	h1 {
@@ -141,23 +151,23 @@
 	.subtitle {
 		margin: 0 0 1.5rem;
 		text-align: center;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.error {
-		background: #fee;
-		color: #c00;
+		background: var(--mf-danger-bg);
+		color: var(--mf-danger);
 		padding: 0.75rem;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-field);
 		margin-bottom: 1rem;
 		font-size: 0.875rem;
 	}
 
 	.success {
-		background: #efe;
-		color: #060;
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 		padding: 0.75rem;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-field);
 		margin-bottom: 1rem;
 		font-size: 0.875rem;
 	}
@@ -173,16 +183,19 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.5rem;
+		min-height: 48px;
 		padding: 0.75rem 1rem;
-		border: 1px solid #ddd;
-		border-radius: 6px;
+		border: 1px solid #747775;
+		border-radius: var(--mf-radius-button);
 		font-size: 1rem;
+		font-weight: 600;
 		cursor: pointer;
 		transition: background 0.2s;
 	}
 
-	.oauth-button:hover:not(:disabled) {
-		background: #f5f5f5;
+	/* Google and Apple set their own button colors, in light and dark. */
+	.oauth-button.google:hover:not(:disabled) {
+		background: #f2f2f2;
 	}
 
 	.oauth-button:disabled {
@@ -191,7 +204,20 @@
 	}
 
 	.oauth-button.google {
-		background: white;
+		background: #ffffff;
+		color: #1f1f1f;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.oauth-button.google {
+			background: #131314;
+			border-color: #8e918f;
+			color: #e3e3e3;
+		}
+
+		.oauth-button.google:hover:not(:disabled) {
+			background: #1f1f20;
+		}
 	}
 
 	.oauth-button.apple {
@@ -215,12 +241,12 @@
 		content: '';
 		flex: 1;
 		height: 1px;
-		background: #ddd;
+		background: var(--mf-line);
 	}
 
 	.divider span {
 		padding: 0 1rem;
-		color: #999;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 	}
 
@@ -230,35 +256,4 @@
 		gap: 0.75rem;
 	}
 
-	input {
-		padding: 0.75rem;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		font-size: 1rem;
-	}
-
-	input:focus {
-		outline: none;
-		border-color: #007bff;
-	}
-
-	.magic-link-button {
-		padding: 0.75rem;
-		background: #007bff;
-		color: white;
-		border: none;
-		border-radius: 6px;
-		font-size: 1rem;
-		cursor: pointer;
-		transition: background 0.2s;
-	}
-
-	.magic-link-button:hover:not(:disabled) {
-		background: #0056b3;
-	}
-
-	.magic-link-button:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
 </style>

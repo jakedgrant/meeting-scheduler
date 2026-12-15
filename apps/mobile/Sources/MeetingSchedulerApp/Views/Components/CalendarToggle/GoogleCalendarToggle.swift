@@ -20,7 +20,7 @@ struct GoogleCalendarToggle: View {
             title: "Google Calendar",
             subtitle: calendarService.googleCalendarEnabled
                 ? (calendarService.googleCalendarAccountEmail ?? "Connected") : "Not connected",
-            subtitleColor: calendarService.googleCalendarEnabled ? .green : .secondary
+            subtitleColor: calendarService.googleCalendarEnabled ? Color.mfPine : Color.mfMuted
         )
         .disabled(calendarService.googleCalendarLoading)
     }

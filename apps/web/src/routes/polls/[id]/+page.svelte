@@ -656,9 +656,9 @@
 
 	.guest-notice {
 		padding: 0.75rem 1rem;
-		border-radius: 8px;
-		background: #fff8e1;
-		color: #5d4400;
+		border-radius: var(--mf-radius-field);
+		background: var(--mf-warn-bg);
+		color: var(--mf-ink);
 		font-size: 0.875rem;
 	}
 
@@ -669,13 +669,13 @@
 	}
 
 	.back-link {
-		color: #666;
+		color: var(--mf-muted);
 		text-decoration: none;
 		font-size: 0.875rem;
 	}
 
 	.back-link:hover {
-		color: #333;
+		color: var(--mf-ink);
 	}
 
 	.poll-header {
@@ -697,55 +697,64 @@
 
 	.status-badge {
 		display: inline-block;
-		padding: 0.25rem 0.5rem;
-		border-radius: 4px;
+		padding: 0.1875rem 0.625rem;
+		border-radius: 999px;
 		font-size: 0.75rem;
-		font-weight: 500;
-		text-transform: uppercase;
+		font-weight: 600;
+		text-transform: capitalize;
+		vertical-align: middle;
 		margin-left: 0.5rem;
 	}
 
 	.status-draft {
-		background: #f0f0f0;
-		color: #666;
+		background: var(--mf-sunken);
+		color: var(--mf-muted);
 	}
 
 	.status-active {
-		background: #d4edda;
-		color: #155724;
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
 	}
 
 	.status-closed {
-		background: #fff3cd;
-		color: #856404;
+		background: var(--mf-warn-bg);
+		color: var(--mf-ink);
 	}
 
 	.description {
-		color: #666;
+		color: var(--mf-muted);
 		margin: 0.5rem 0;
 	}
 
 	.location {
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 		margin: 0.25rem 0;
 	}
 
 	.due-date {
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 		margin: 0.5rem 0;
 		font-weight: 500;
 	}
 
-	.due-date.closing-soon {
-		color: #ff8800;
+	.due-date.closing-soon,
+	.due-date.past-due {
+		width: fit-content;
+		padding: 0.25rem 0.625rem;
+		border-radius: var(--mf-radius-field);
+		color: var(--mf-ink);
 		font-weight: 600;
 	}
 
+	.due-date.closing-soon {
+		background: var(--mf-warn-bg);
+	}
+
 	.due-date.past-due {
-		color: #cc0000;
-		font-weight: 600;
+		background: var(--mf-danger-bg);
+		color: var(--mf-danger);
 	}
 
 	.creator-actions {
@@ -754,32 +763,32 @@
 	}
 
 	.share-section {
-		background: #f8f9fa;
+		background: var(--mf-sunken);
 		padding: 1rem;
-		border-radius: 8px;
+		border-radius: var(--mf-radius-card);
 		margin: 1.5rem 0;
 	}
 
 	.share-section p {
 		margin: 0 0 0.75rem;
 		font-size: 0.875rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.share-code-display {
 		display: flex;
 		align-items: center;
 		gap: 0.75rem;
-		background: white;
+		background: var(--mf-card);
 		padding: 1rem;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-button);
 		margin-bottom: 1rem;
-		border: 2px solid #007bff;
+		border: 2px solid var(--mf-pine);
 	}
 
 	.share-code-label {
 		font-size: 0.875rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-weight: 500;
 	}
 
@@ -788,7 +797,7 @@
 		font-size: 1.5rem;
 		font-weight: 700;
 		letter-spacing: 0.15em;
-		color: #007bff;
+		color: var(--mf-pine);
 		flex: 1;
 	}
 
@@ -799,9 +808,6 @@
 
 	.share-row input {
 		flex: 1;
-		padding: 0.5rem;
-		border: 1px solid #ddd;
-		border-radius: 4px;
 		font-size: 0.875rem;
 	}
 
@@ -819,10 +825,10 @@
 	}
 
 	.availability-section {
-		background: white;
-		border-radius: 8px;
+		background: var(--mf-card);
+		border-radius: var(--mf-radius-card);
 		padding: 1.5rem;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+		border: 1px solid var(--mf-line);
 	}
 
 	.availability-section h2 {
@@ -831,9 +837,9 @@
 	}
 
 	.join-prompt {
-		background: #f8f9fa;
+		background: var(--mf-sunken);
 		padding: 1rem;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-card);
 		margin: 1.5rem 0;
 		text-align: center;
 	}
@@ -843,35 +849,33 @@
 	}
 
 	.anonymous-join input {
-		padding: 0.5rem;
-		border: 1px solid #ddd;
-		border-radius: 4px;
 		margin-bottom: 0.75rem;
 		width: 200px;
 	}
 
 	.error {
-		color: #c00;
+		color: var(--mf-danger);
 		font-size: 0.875rem;
 	}
 
 	.availability-section .time-options-heading {
 		margin: 0 0 0.5rem;
-		font-size: 0.8125rem;
-		font-weight: 400;
-		color: #6c6c70;
+		font-size: 0.875rem;
+		font-weight: 600;
+		font-family: var(--mf-font-body);
+		color: var(--mf-muted);
 	}
 
-	/* The section is already white, so a hairline sets the card apart. */
+	/* The section is already a card, so a hairline sets the list apart. */
 	.time-options-card {
 		padding: 0 14px;
-		border: 0.5px solid #d1d1d6;
-		border-radius: 12px;
-		background: white;
+		border: 1px solid var(--mf-line);
+		border-radius: 14px;
+		background: var(--mf-card);
 	}
 
 	.time-options-card > :global(* + *) {
-		border-top: 0.5px solid #d1d1d6;
+		border-top: 1px solid var(--mf-line);
 	}
 
 	.time-options-list {
@@ -885,8 +889,8 @@
 		align-items: center;
 		gap: 1rem;
 		padding: 1rem;
-		border: 1px solid #eee;
-		border-radius: 6px;
+		border: 1px solid var(--mf-line);
+		border-radius: 14px;
 		flex-wrap: wrap;
 	}
 
@@ -896,17 +900,17 @@
 	}
 
 	.time-info .date {
-		font-weight: 500;
+		font-weight: 600;
 	}
 
 	.calendar-coverage {
-		color: #6c757d;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 	}
 
 	.time-info .time {
 		font-size: 0.875rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.response-stats {
@@ -926,29 +930,30 @@
 	}
 
 	.stat.available {
-		background: #d4edda;
-		color: #155724;
+		background: var(--mf-yes);
+		color: var(--mf-on-yes);
 	}
 
 	.stat.maybe {
-		background: #fff3cd;
-		color: #856404;
+		background: var(--mf-maybe);
+		color: var(--mf-on-maybe);
 	}
 
 	.stat.unavailable {
-		background: #f8d7da;
-		color: #721c24;
+		background: var(--mf-no);
+		color: var(--mf-on-no);
 	}
 
 	.stat.no_response {
-		background: #e5e5ea;
-		color: #48484a;
+		box-sizing: border-box;
+		border: 2px dashed var(--mf-no);
+		color: var(--mf-muted);
 	}
 
 	.comment-section {
 		margin-top: 1.5rem;
 		padding-top: 1rem;
-		border-top: 1px solid #eee;
+		border-top: 1px solid var(--mf-line);
 	}
 
 	.comment-header {
@@ -960,39 +965,25 @@
 
 	.comment-label {
 		font-size: 0.875rem;
-		font-weight: 500;
-		color: #333;
+		font-weight: 600;
+		color: var(--mf-ink);
 	}
 
 	.comment-count {
 		font-size: 0.75rem;
-		color: #666;
+		color: var(--mf-muted);
 	}
 
 	.comment-textarea {
 		width: 100%;
-		padding: 0.75rem;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		font-size: 0.875rem;
-		font-family: inherit;
+		font-size: 0.9375rem;
 		resize: vertical;
 		min-height: 80px;
 	}
 
-	.comment-textarea:focus {
-		outline: none;
-		border-color: #007bff;
-		box-shadow: 0 0 0 3px rgba(0, 123, 255, 0.1);
-	}
-
-	.comment-textarea::placeholder {
-		color: #999;
-	}
-
 	.comment-error {
 		font-size: 0.8125rem;
-		color: #c00;
+		color: var(--mf-danger);
 		margin: 0.5rem 0 0 0;
 	}
 
@@ -1004,50 +995,17 @@
 	.close-poll-section {
 		margin-top: 2rem;
 		padding-top: 2rem;
-		border-top: 1px solid #eee;
+		border-top: 1px solid var(--mf-line);
 		text-align: center;
-	}
-
-	.btn {
-		padding: 0.5rem 1rem;
-		border-radius: 6px;
-		font-size: 0.875rem;
-		font-weight: 500;
-		cursor: pointer;
-		border: none;
-		transition: all 0.2s ease;
-	}
-
-	.btn.primary {
-		background: #007bff;
-		color: white;
-	}
-
-	.btn.primary:hover:not(:disabled) {
-		background: #0056b3;
-	}
-
-	.btn.secondary {
-		background: #f5f5f5;
-		color: #333;
-	}
-
-	.btn.secondary:hover {
-		background: #e5e5e5;
-	}
-
-	.btn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
 	}
 
 	.final-date-display,
 	.final-date-selection {
-		background: white;
-		border-radius: 8px;
+		background: var(--mf-card);
+		border-radius: var(--mf-radius-card);
 		padding: 1.5rem;
 		margin: 1.5rem 0;
-		box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+		border: 1px solid var(--mf-line);
 	}
 
 	.final-date-header {
@@ -1063,59 +1021,74 @@
 	.final-date-selection h2 {
 		margin: 0;
 		font-size: 1.25rem;
-		color: #333;
+		color: var(--mf-ink);
 	}
 
+	/* The day picked: pine, with the marigold dot for the day that works. */
 	.final-date-card {
-		background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-		border-radius: 8px;
-		padding: 1.5rem;
-		color: white;
+		position: relative;
+		background: var(--mf-pine);
+		border-radius: 20px;
+		padding: 1.5rem 1.5rem 1.5rem 3rem;
+		color: var(--mf-on-pine);
+	}
+
+	.final-date-card::before {
+		content: '';
+		position: absolute;
+		top: 1.875rem;
+		left: 1.5rem;
+		width: 10px;
+		height: 10px;
+		border-radius: 50%;
+		background: var(--mf-marigold);
 	}
 
 	.final-date-info .date {
-		font-size: 1.5rem;
-		font-weight: 600;
+		font-family: var(--mf-font-display);
+		font-size: 1.625rem;
+		font-weight: 800;
+		letter-spacing: -0.01em;
+		line-height: 1.15;
 		margin-bottom: 0.5rem;
 	}
 
 	.final-date-info .time {
-		font-size: 1.125rem;
-		opacity: 0.95;
+		font-size: 1.0625rem;
 	}
 
 	.selection-prompt {
 		margin: 0 0 1rem;
-		color: #666;
+		color: var(--mf-muted);
 		font-size: 0.875rem;
 	}
 
 	.time-option-card.selectable {
 		cursor: pointer;
 		transition: all 0.2s ease;
-		border: 2px solid #eee;
+		border: 2px solid var(--mf-line);
 	}
 
 	.time-option-card.selectable:hover {
-		border-color: #667eea;
-		box-shadow: 0 2px 8px rgba(102, 126, 234, 0.2);
-		transform: translateY(-1px);
+		border-color: var(--mf-pine);
+		background: var(--mf-pine-tint);
 	}
 
 	.select-btn {
+		min-height: 44px;
 		padding: 0.5rem 1rem;
-		background: #667eea;
-		color: white;
+		background: var(--mf-pine);
+		color: var(--mf-on-pine);
 		border: none;
-		border-radius: 6px;
+		border-radius: var(--mf-radius-button);
 		font-size: 0.875rem;
-		font-weight: 500;
+		font-weight: 600;
 		cursor: pointer;
 		transition: background 0.2s;
 	}
 
 	.select-btn:hover:not(:disabled) {
-		background: #5568d3;
+		background: var(--mf-pine-strong);
 	}
 
 	.select-btn:disabled {
@@ -1136,10 +1109,10 @@
 		top: 100%;
 		right: 0;
 		margin-top: 0.5rem;
-		background: white;
-		border: 1px solid #ddd;
-		border-radius: 6px;
-		box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
+		background: var(--mf-card);
+		border: 1px solid var(--mf-line);
+		border-radius: var(--mf-radius-button);
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
 		min-width: 220px;
 		overflow: hidden;
 		z-index: 10;
@@ -1151,7 +1124,8 @@
 		gap: 0.75rem;
 		width: 100%;
 		padding: 0.75rem 1rem;
-		background: white;
+		background: var(--mf-card);
+		color: var(--mf-ink);
 		border: none;
 		cursor: pointer;
 		font-size: 0.875rem;
@@ -1160,11 +1134,11 @@
 	}
 
 	.calendar-option:hover {
-		background: #f8f9fa;
+		background: var(--mf-sunken);
 	}
 
 	.calendar-option:not(:last-child) {
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--mf-line);
 	}
 
 	.option-icon {

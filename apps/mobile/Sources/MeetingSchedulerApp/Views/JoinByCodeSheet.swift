@@ -31,8 +31,8 @@ struct JoinByCodeSheet: View {
                 if let error = joinError {
                     Section {
                         Text(error)
-                            .foregroundStyle(.red)
-                            .font(.footnote)
+                            .foregroundStyle(Color.mfDanger)
+                            .font(.mfFootnote)
                     }
                 }
 
@@ -49,6 +49,7 @@ struct JoinByCodeSheet: View {
                 }
             }
             .navigationTitle(invitationCode == nil ? Text("Join by Code") : Text("Join Poll"))
+            .meetfulBackground()
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

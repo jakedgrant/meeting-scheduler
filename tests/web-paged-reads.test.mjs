@@ -75,7 +75,7 @@ async function fixture(t) {
       b.onResolve({ filter: /^\$lib\// }, args => {
         const relative = args.path.slice(5);
         if (['supabase', 'stores/auth', 'poll-refresh'].includes(relative)) return { path: relative, namespace: 'fixture' };
-        return { path: join(lib, `${relative}.ts`) };
+        return { path: join(lib, relative.endsWith('.svelte') ? relative : `${relative}.ts`) };
       });
       b.onResolve({ filter: /\/stores\/auth\.ts$|^\.\/auth$/ }, () => ({ path: 'stores/auth', namespace: 'fixture' }));
       b.onResolve({ filter: /^\$app\// }, args => ({ path: args.path, namespace: 'fixture' }));

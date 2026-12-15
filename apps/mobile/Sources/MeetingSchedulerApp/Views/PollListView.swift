@@ -49,6 +49,7 @@ struct PollListView: View {
                 }
             }
             .navigationTitle(selectedFilter.title)
+            .meetfulBackground()
             .toolbar {
                 ToolbarItem(id: "filter") {
                     Menu {
@@ -117,7 +118,7 @@ struct PollListView: View {
             Button("Create Poll") {
                 handleCreatePoll()
             }
-            .buttonStyle(.borderedProminent)
+            .meetfulProminentButton()
         }
     }
 
@@ -183,16 +184,16 @@ struct PollListView: View {
             Section {
                 if let total = pollService.listTotalCount {
                     Text("Loaded \(pollService.myPolls.count) of \(total) polls")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.mfMuted)
                 }
                 if pollService.hasMorePolls {
-                    Text("Filters apply to loaded polls.").font(.caption).foregroundStyle(.secondary)
+                    Text("Filters apply to loaded polls.").font(.mfCaption).foregroundStyle(Color.mfMuted)
                     Button("Load more") { Task { await pollService.loadMorePolls() } }
                         .disabled(pollService.isLoading || pollService.isLoadingMore)
                 }
                 if pollService.isLoadingMore { ProgressView() }
                 if let error = pollService.listLoadError {
-                    Text(error).foregroundStyle(.red)
+                    Text(error).foregroundStyle(Color.mfDanger)
                     Button("Retry") {
                         Task {
                             await pollService.retryPollLoad()

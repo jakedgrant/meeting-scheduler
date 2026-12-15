@@ -26,29 +26,15 @@
 	<li><strong>No ads.</strong> We don’t sell your data or show ads. Read the <a href="/privacy">privacy policy</a>.</li>
 </ul>
 
-<p class="cta"><a class="btn" href="/auth">Get started free</a></p>
+<p class="cta"><a class="btn primary" href="/auth">Get started free</a></p>
 
 <style>
 	.lead {
 		font-size: 1.2rem;
-		color: #555;
+		color: var(--mf-muted);
 	}
 
 	.cta {
 		margin-top: 2.5rem;
-	}
-
-	.btn {
-		display: inline-block;
-		padding: 0.85rem 1.75rem;
-		border-radius: 8px;
-		background: #007bff;
-		color: white;
-		text-decoration: none;
-		font-weight: 500;
-	}
-
-	.btn:hover {
-		background: #0056b3;
 	}
 </style>

@@ -55,6 +55,7 @@ struct TimeOptionResponsesView: View {
             }
         }
         .navigationTitle("Responses")
+        .meetfulBackground()
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -77,15 +78,15 @@ struct TimeOptionResponsesView: View {
         Section {
             VStack(alignment: .leading, spacing: 8) {
                 Text(timeOption.displayDate(pollTimeZone: pollTimeZone), style: .date)
-                    .font(.headline)
+                    .font(.mfHeading)
                 if timeOption.isAllDay {
                     Text("All day")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                 } else {
                     Text("\(timeOption.startTime, style: .time) - \(timeOption.endTime, style: .time)")
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(.mfSubheadline)
+                        .foregroundStyle(Color.mfMuted)
                 }
             }
         }
@@ -98,19 +99,19 @@ struct TimeOptionResponsesView: View {
         if participants.isEmpty {
             Section {
                 Text("No participants yet")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(Color.mfMuted)
             }
         } else {
-            responseSection(grouped.available, symbol: "checkmark", style: .green) {
+            responseSection(grouped.available, outcome: .answered(.available)) {
                 Text("Available (\($0))")
             }
-            responseSection(grouped.maybe, symbol: "questionmark", style: .orange) {
+            responseSection(grouped.maybe, outcome: .answered(.maybe)) {
                 Text("Tentative (\($0))")
             }
-            responseSection(grouped.unavailable, symbol: "xmark", style: .red) {
+            responseSection(grouped.unavailable, outcome: .answered(.unavailable)) {
                 Text("Not Available (\($0))")
             }
-            responseSection(grouped.noResponse, symbol: "minus", style: .secondary) {
+            responseSection(grouped.noResponse, outcome: .noResponse) {
                 Text("No Response (\($0))")
             }
         }
@@ -119,7 +120,7 @@ struct TimeOptionResponsesView: View {
     /// One answer's group, hidden when nobody gave it. `title` receives the group's size.
     @ViewBuilder
     private func responseSection(
-        _ items: [ResponseItem], symbol: String, style: some ShapeStyle, title: (Int) -> Text
+        _ items: [ResponseItem], outcome: ResponseOutcome, title: (Int) -> Text
     ) -> some View {
         if !items.isEmpty {
             Section {
@@ -128,10 +129,10 @@ struct TimeOptionResponsesView: View {
                 }
             } header: {
                 HStack {
-                    Image(systemName: symbol)
+                    ResponseCount(iconFor: outcome)
                     title(items.count)
                 }
-                .foregroundStyle(style)
+                .foregroundStyle(Color.mfInk)
             }
         }
     }
@@ -183,11 +184,11 @@ struct ResponseRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(item.participantName)
-                .font(.body)
+                .font(.mfBody)
             if let note = item.note, !note.isEmpty {
                 Text(note)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(.mfCaption)
+                    .foregroundStyle(Color.mfMuted)
                     .italic()
             }
         }

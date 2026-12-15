@@ -26,8 +26,8 @@ struct OnboardingNameStep: View {
             VStack(alignment: .leading, spacing: 0) {
                 nameField
                 Text("How others will see you")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.mfFootnote)
+                    .foregroundStyle(Color.mfMuted)
                     .padding(.leading, 10)
                     .padding(.top, 34)
                 OnboardingResponsePreview(
@@ -65,7 +65,7 @@ struct OnboardingNameStep: View {
                     edited = true
                 })
         )
-        .font(.body)
+        .font(.mfBody)
         .textContentType(.name)
         .textInputAutocapitalization(.words)
         .autocorrectionDisabled()
@@ -74,10 +74,9 @@ struct OnboardingNameStep: View {
         .onSubmit { leave { onContinue(name) } }
         .padding(.horizontal, 22)
         .frame(minHeight: fieldHeight)
-        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+        .background(Color.mfCard, in: Capsule())
         .overlay {
-            Capsule().strokeBorder(
-                fieldFocused ? Color.brandOrange : Color(.separator), lineWidth: fieldFocused ? 1.5 : 1)
+            Capsule().strokeBorder(fieldFocused ? Color.mfPine : Color.mfField, lineWidth: 1.5)
         }
     }
 }
@@ -96,19 +95,19 @@ struct OnboardingResponsePreview: View {
         HStack(spacing: 14) {
             avatar
             Text(shownName)
-                .font(.body)
-                .foregroundStyle(.primary)
+                .font(.mfBody)
+                .foregroundStyle(Color.mfInk)
                 .lineLimit(2)
             Spacer(minLength: 8)
             Image(systemName: "checkmark")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.green)
+                .font(.mfBody.weight(.semibold))
+                .foregroundStyle(Color.mfPine)
                 .frame(width: 44, height: 34)
-                .background(Color.green.opacity(0.15), in: RoundedRectangle(cornerRadius: 8))
+                .background(Color.mfPineTint, in: RoundedRectangle(cornerRadius: MeetfulRadius.button))
         }
         .padding(.horizontal, 16)
         .frame(maxWidth: .infinity, minHeight: rowHeight)
-        .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+        .background(Color.mfCard, in: RoundedRectangle(cornerRadius: MeetfulRadius.card))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Preview: \(shownName), answered yes")
     }
@@ -131,19 +130,11 @@ struct OnboardingResponsePreview: View {
     private var initialCircle: some View {
         let anonymous = name == nil
         return Text(anonymous ? "?" : String(shownName.prefix(1)).uppercased())
-            .font(.body.weight(.semibold))
-            .foregroundStyle(anonymous ? Color.secondary : Self.initialColor)
+            .font(.mfBody.weight(.semibold))
+            .foregroundStyle(anonymous ? Color.mfMuted : Color.mfPine)
             .frame(width: avatarSize, height: avatarSize)
-            .background(anonymous ? Color(.systemGray5) : Color.brandOrange.opacity(0.15), in: Circle())
+            .background(anonymous ? Color.mfSunken : Color.mfPineTint, in: Circle())
     }
-
-    /// A darker orange that stays readable on the light tint; the brand orange in dark mode.
-    private static let initialColor = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 247 / 255, green: 147 / 255, blue: 30 / 255, alpha: 1)
-                : UIColor(red: 178 / 255, green: 94 / 255, blue: 6 / 255, alpha: 1)
-        })
 }
 
 #Preview("Name") {
@@ -156,5 +147,5 @@ struct OnboardingResponsePreview: View {
 #Preview("Anonymous") {
     OnboardingResponsePreview(name: nil, avatarUrl: nil)
         .padding()
-        .background(Color(.systemGroupedBackground))
+        .background(Color.mfPaper)
 }

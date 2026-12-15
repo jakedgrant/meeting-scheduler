@@ -29,7 +29,7 @@ struct ParticipantsSheet: View {
             List {
                 if participants.isEmpty {
                     Text("No participants yet")
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Color.mfMuted)
                 } else {
                     Section {
                         ForEach(participants) { participant in
@@ -51,7 +51,7 @@ struct ParticipantsSheet: View {
                     } footer: {
                         if let error = leave.error {
                             Text(error)
-                                .foregroundStyle(.red)
+                                .foregroundStyle(Color.mfDanger)
                                 .accessibilityIdentifier("poll-leave-error")
                         } else {
                             Text("Leaving removes your availability and comment.")
@@ -67,6 +67,7 @@ struct ParticipantsSheet: View {
                 Text("Your availability and comment will be removed. This can't be undone.")
             }
             .navigationTitle("Participants")
+            .meetfulBackground()
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -110,13 +111,14 @@ struct ShareCodeSheet: View {
                     .accessibilityLabel(Text(shareCode.map(String.init).joined(separator: " ")))
 
                 Text("Scan the QR code, or enter this code, to join")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                    .font(.mfSubheadline)
+                    .foregroundStyle(Color.mfMuted)
                     .multilineTextAlignment(.center)
             }
             .padding()
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .navigationTitle("Share Code")
+            .meetfulBackground()
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif

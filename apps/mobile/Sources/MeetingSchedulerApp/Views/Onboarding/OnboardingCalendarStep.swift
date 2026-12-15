@@ -36,11 +36,11 @@ struct OnboardingCalendarStep: View {
                         subtitle: "Read-only. We only see busy or free, never event details.", state: googleState,
                         onConnect: connectGoogle, onOpenSettings: {})
                 }
-                .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .background(Color.mfCard, in: RoundedRectangle(cornerRadius: MeetfulRadius.card))
 
                 Label("You can change this anytime in Settings.", systemImage: "lock.fill")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+                    .font(.mfFootnote)
+                    .foregroundStyle(Color.mfMuted)
                     .padding(.leading, 12)
             }
         }
@@ -130,14 +130,14 @@ struct OnboardingCalendarRow: View {
             layout {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.body.weight(.semibold))
+                        .font(.mfBody.weight(.semibold))
                     Text(subtitle)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                        .font(.mfFootnote)
+                        .foregroundStyle(Color.mfMuted)
                     if state == .failed {
                         Text("Couldn't connect. Try again.")
-                            .font(.footnote)
-                            .foregroundStyle(.red)
+                            .font(.mfFootnote)
+                            .foregroundStyle(Color.mfDanger)
                     }
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -169,22 +169,22 @@ struct OnboardingCalendarRow: View {
                 Image(systemName: "checkmark").fontWeight(.semibold)
                 Text("Connected")
             }
-                .font(.body)
-                .foregroundStyle(Self.connectedText)
+                .font(.mfBody)
+                .foregroundStyle(Color.mfPine)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 7)
-                .background(Color.green.opacity(0.15), in: Capsule())
+                .background(Color.mfPineTint, in: Capsule())
         }
     }
 
     private func capsuleButton(_ title: LocalizedStringKey, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
-                .font(.body)
+                .font(.mfBody)
                 .foregroundStyle(.tint)
                 .padding(.horizontal, 16)
                 .padding(.vertical, 7)
-                .overlay { Capsule().strokeBorder(Color(.separator), lineWidth: 0.5) }
+                .overlay { Capsule().strokeBorder(Color.mfField, lineWidth: 1) }
                 .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -210,14 +210,6 @@ struct OnboardingCalendarRow: View {
         case .notConnected, .denied, .failed: ""
         }
     }
-
-    /// Dark green on the light tint, a lighter green in dark mode.
-    private static let connectedText = Color(
-        uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark
-                ? UIColor(red: 0.45, green: 0.85, blue: 0.5, alpha: 1)
-                : UIColor(red: 0.1, green: 0.5, blue: 0.2, alpha: 1)
-        })
 }
 
 /// Exposes the row's control as the combined element's action.
