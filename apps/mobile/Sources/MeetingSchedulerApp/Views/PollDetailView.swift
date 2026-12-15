@@ -220,8 +220,11 @@ private struct PollDetailScreen: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
 
             if model.myParticipant != nil {
-                ToolbarItem(placement: .bottomBar) {
-                    submitButton
+                // Saving belongs to the viewer's own answers, and only while the poll takes them.
+                if tab == .answers && model.acceptsResponses {
+                    ToolbarItem(placement: .bottomBar) {
+                        submitButton
+                    }
                 }
             } else if poll.status == .active {
                 ToolbarItem(placement: .bottomBar) {
@@ -564,10 +567,11 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// The submit button lives in the toolbar; this explains why it stays disabled.
+    /// Why a participant's answers can no longer be saved. Once a day is picked, the "It's set"
+    /// card says so instead.
     @ViewBuilder
     private var closedNoticeSection: some View {
-        if model.myParticipant != nil && !model.acceptsResponses {
+        if model.myParticipant != nil && !model.acceptsResponses && model.finalEvent == nil {
             Section {
                 Text("This poll is closed. Your draft is retained.").font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
