@@ -28,6 +28,8 @@ jobs:
       - run: npm --prefix apps/web ci --ignore-scripts --no-audit --no-fund
       - name: Check the generated database types match the migrations
         run: npm run check:database-types
+      - name: Check the generated design tokens match packages/shared-config/design-tokens.json
+        run: npm run check:design-tokens
       - name: Run every web suite without a server
         run: npm run test:web
       - run: npm --prefix apps/web run check

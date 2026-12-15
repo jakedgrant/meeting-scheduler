@@ -1,0 +1,37 @@
+{
+  "color": {
+    "paper": { "light": "#FAF7F2", "dark": "#15191A", "use": "Page background" },
+    "card": { "light": "#FFFFFF", "dark": "#1E2423", "use": "Cards, sheets and fields" },
+    "sunken": { "light": "#F3EFE7", "dark": "#252C2A", "use": "Chips, code and quiet panels inside a card" },
+    "ink": { "light": "#1C2321", "dark": "#EEF0EC", "use": "Text" },
+    "muted": { "light": "#5C6662", "dark": "#A3ABA7", "use": "Secondary text" },
+    "line": { "light": "#E6E1D8", "dark": "#2E3634", "use": "Card borders and dividers" },
+    "field": { "light": "#D9D3C7", "dark": "#3E4845", "use": "Field and outlined-button borders" },
+    "pine": { "light": "#1F5D50", "dark": "#7DC9B5", "use": "Buttons, links and selection" },
+    "pine-strong": { "light": "#174A40", "dark": "#9ED8C8", "use": "Pressed and hovered pine" },
+    "on-pine": { "light": "#FFFFFF", "dark": "#15191A", "use": "Text on pine" },
+    "pine-tint": { "light": "#E3EFEB", "dark": "#23413A", "use": "Selected backgrounds" },
+    "marigold": { "light": "#F4B740", "dark": "#F4B740", "use": "The one highlight: logo dot and best day" },
+    "on-marigold": { "light": "#1C2321", "dark": "#1C2321", "use": "Text on marigold" },
+    "yes": { "light": "#1D5FD1", "dark": "#8FB2F7", "use": "Yes answers and the heat map scale" },
+    "on-yes": { "light": "#FFFFFF", "dark": "#15191A", "use": "Icons and text on yes" },
+    "maybe": { "light": "#E59A3A", "dark": "#F2A65A", "use": "Maybe answers" },
+    "on-maybe": { "light": "#1C2321", "dark": "#1C2321", "use": "Icons and text on maybe" },
+    "no": { "light": "#C9CDCA", "dark": "#4A5350", "use": "No answers" },
+    "on-no": { "light": "#1C2321", "dark": "#EEF0EC", "use": "Icons and text on no" },
+    "warn-bg": { "light": "#FFF1D6", "dark": "#3A2E14", "use": "Warning banners" },
+    "danger": { "light": "#B3261E", "dark": "#F2B8B5", "use": "Errors and destructive actions" },
+    "on-danger": { "light": "#FFFFFF", "dark": "#15191A", "use": "Text on danger" },
+    "danger-bg": { "light": "#FCE8E6", "dark": "#3B1F1D", "use": "Error banners" }
+  },
+  "radius": { "field": 10, "button": 12, "card": 16 },
+  "space": {
+    "xxs": 4,
+    "xs": 8,
+    "s": 12,
+    "m": 16,
+    "l": 24,
+    "xl": 32,
+    "xxl": 48
+  }
+}
