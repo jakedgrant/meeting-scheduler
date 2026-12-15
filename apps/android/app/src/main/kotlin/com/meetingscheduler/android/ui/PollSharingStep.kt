@@ -64,7 +64,8 @@ private fun BitMatrix.toBitmap(scale: Int = 10, margin: Int = 4): Bitmap {
     return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888)
 }
 
-private fun shareText(context: Context, text: String) {
+/** Opens the system share sheet with [text]. */
+internal fun shareText(context: Context, text: String) {
     context.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
         type = "text/plain"
         putExtra(Intent.EXTRA_TEXT, text)
@@ -115,9 +116,9 @@ fun PollSharingStep(poll: Poll, onClose: () -> Unit, onOpenPoll: () -> Unit) {
                     Icon(Icons.Default.Check, null, tint = MaterialTheme.colorScheme.onPrimary, modifier = Modifier.size(32.dp))
                 }
                 Spacer(Modifier.height(16.dp))
-                Text("Poll created", style = MaterialTheme.typography.headlineMedium)
+                Text("Your poll is ready", style = MaterialTheme.typography.headlineMedium)
                 Text(
-                    "${poll.title} is live. Share it any way you like.",
+                    "Send it to the group chat. Everyone can answer with just their name.",
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

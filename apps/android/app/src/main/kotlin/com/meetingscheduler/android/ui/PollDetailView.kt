@@ -1,9 +1,9 @@
 package com.meetingscheduler.android.ui
 
+import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,12 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -28,17 +25,15 @@ import com.meetingscheduler.android.models.*
 import com.meetingscheduler.android.services.CalendarService
 import com.meetingscheduler.android.services.CalendarSource
 import com.meetingscheduler.android.services.PollService
-import com.meetingscheduler.android.ui.theme.MeetfulRadius
 import com.meetingscheduler.android.ui.theme.MeetfulTheme
-import kotlinx.datetime.Instant
-import java.text.SimpleDateFormat
+import androidx.compose.runtime.saveable.rememberSaveable
+import kotlinx.datetime.toJavaLocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.time.Clock
-import java.util.*
 
-// Extension function to convert kotlinx.datetime.Instant to java.time.Instant
-private fun Instant.toJavaInstant(): java.time.Instant {
-    return java.time.Instant.ofEpochMilli(this.toEpochMilliseconds())
-}
+/** The poll screen's two views: the viewer's own answers, and everyone's results. */
+private enum class PollTab(val label: String) { ANSWERS("Your answers"), RESULTS("Results") }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -65,23 +60,25 @@ fun PollDetailView(
     var showLeavePollDialog by remember(model) { mutableStateOf(false) }
     // A poll the account left and does not own is no longer in its list, so close the screen.
     LaunchedEffect(model, model.hasLeftPoll) { if (model.hasLeftPoll) onNavigateBack() }
-    var finalTimeOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
+    var pickOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
     var conflictOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
+    // Null until the viewer picks a tab; until then it follows whether they can still answer.
+    // Saveable, so the tab and a day change survive a visit to an option's responses and rotation.
+    var chosenTab by rememberSaveable(model) { mutableStateOf<PollTab?>(null) }
+    // The host reopened the ranked days to pick another.
+    var isChangingDay by rememberSaveable(model) { mutableStateOf(false) }
 
     val context = LocalContext.current
     val clipboardManager = LocalClipboardManager.current
     val poll = model.poll
+    val acceptsAnswers = model.myParticipant != null && model.acceptsResponses
+    val tab = chosenTab ?: if (acceptsAnswers) PollTab.ANSWERS else PollTab.RESULTS
+    val finalEvent = model.finalEvent
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(poll?.title ?: "Poll")
-                        Spacer(Modifier.width(8.dp))
-                        poll?.status?.let { StatusBadge(it) }
-                    }
-                },
+                title = {},
                 navigationIcon = {
                     IconButton(onClick = onNavigateBack) {
                         Icon(Icons.Default.ArrowBack, "Back")
@@ -91,37 +88,29 @@ fun PollDetailView(
                     IconButton(enabled = !model.isLoading && !model.isMutatingPoll, onClick = {
                         holder.launch { load(forceRefresh = true) }
                     }) { Icon(Icons.Default.Refresh, "Refresh poll") }
+                    // A picked day closes the poll, and a closed poll's link opens only for people already in it.
                     if (poll?.status == PollStatus.ACTIVE) {
-                        IconButton(onClick = {
-                            poll?.let {
-                                val pollURL = pollShareLink(it.shareCode)
-                                val shareText = """
-                                    Join my poll: ${it.title}
-
-                                    $pollURL
-
-                                    Share Code: ${it.shareCode}
-                                """.trimIndent()
-
-                                val sendIntent = Intent().apply {
-                                    action = Intent.ACTION_SEND
-                                    putExtra(Intent.EXTRA_TEXT, shareText)
-                                    type = "text/plain"
-                                }
-                                context.startActivity(Intent.createChooser(sendIntent, null))
-                            }
-                        }) {
+                        IconButton(onClick = { sharePoll(context, poll) }) {
                             Icon(Icons.Default.Share, "Share")
                         }
                     }
                     if (poll != null && model.isCreator) {
-                        Spacer(Modifier.width(16.dp))
                         IconButton(onClick = model::beginEditing, enabled = model.canMutatePoll) {
-                            Icon(Icons.Default.Edit, "Edit Poll")
+                            Icon(Icons.Default.Edit, "Edit poll")
                         }
                     }
                 }
             )
+        },
+        bottomBar = {
+            if (tab == PollTab.ANSWERS && acceptsAnswers) {
+                SaveAnswersBar(
+                    unanswered = model.timeOptions.count { model.localResponses[it.id] == null },
+                    enabled = model.canSave,
+                    isSaving = model.isSaving,
+                    onSave = { holder.launch { save() } },
+                )
+            }
         }
     ) { padding ->
         if (model.isLoading && poll == null) {
@@ -153,6 +142,8 @@ fun PollDetailView(
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                item { PollHeader(model, poll) }
+
                 model.detailError?.let { message ->
                     item { Text(message, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -178,171 +169,9 @@ fun PollDetailView(
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
-                // Poll Info
-                if (poll?.description != null || poll?.location != null || poll?.closesAt != null) {
-                    item {
-                        Card {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                poll?.description?.let { desc ->
-                                    Text(desc, style = MaterialTheme.typography.bodyMedium)
-                                }
-                                poll?.location?.let { loc ->
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(Icons.Default.Place, null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text(loc, style = MaterialTheme.typography.bodySmall)
-                                    }
-                                }
-                                poll?.closesAt?.let { closesAt ->
-                                    val deadline = model.deadlineStatus(closesAt)
-                                    val isPastDue = deadline == DeadlineStatus.PAST_DUE
-                                    val isClosingSoon = deadline == DeadlineStatus.CLOSING_SOON
-
-                                    val dateFormatter = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault())
-                                    val formattedDate = dateFormatter.format(Date(closesAt.toEpochMilliseconds()))
-
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Icon(
-                                            if (isPastDue) Icons.Default.Warning else Icons.Default.DateRange,
-                                            null,
-                                            modifier = Modifier.size(16.dp),
-                                            tint = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) MeetfulTheme.colors.ink else MaterialTheme.colorScheme.onSurface
-                                        )
-                                        Spacer(Modifier.width(4.dp))
-                                        Column {
-                                            Text(
-                                                "Response deadline: $formattedDate",
-                                                style = MaterialTheme.typography.bodySmall,
-                                                fontWeight = if (isPastDue || isClosingSoon) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (isPastDue) MaterialTheme.colorScheme.error else if (isClosingSoon) MeetfulTheme.colors.ink else MaterialTheme.colorScheme.onSurface
-                                            )
-                                            if (isPastDue) {
-                                                Text(
-                                                    "Past due",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    color = MaterialTheme.colorScheme.error
-                                                )
-                                            } else if (isClosingSoon) {
-                                                Text(
-                                                    "Closes soon!",
-                                                    style = MaterialTheme.typography.bodySmall,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    color = MeetfulTheme.colors.ink,
-                                                    modifier = Modifier
-                                                        .padding(top = 2.dp)
-                                                        .background(MeetfulTheme.colors.warnBg, RoundedCornerShape(50))
-                                                        .padding(horizontal = 8.dp, vertical = 2.dp)
-                                                )
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Share Code
-                if (poll?.status == PollStatus.ACTIVE) {
-                    item {
-                        Card {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                // Share Link
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Share Link", style = MaterialTheme.typography.labelMedium)
-                                        TextButton(onClick = {
-                                            poll?.let {
-                                                val pollURL = pollShareLink(it.shareCode)
-                                                clipboardManager.setText(AnnotatedString(pollURL))
-                                            }
-                                        }) {
-                                            Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Copy")
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .padding(vertical = 12.dp, horizontal = 8.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        poll?.let {
-                                            Text(
-                                                pollShareLink(it.shareCode),
-                                                style = MaterialTheme.typography.bodySmall,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-                                }
-
-                                HorizontalDivider()
-
-                                // Share Code
-                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    Row(
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier.fillMaxWidth()
-                                    ) {
-                                        Text("Share Code", style = MaterialTheme.typography.labelMedium)
-                                        TextButton(onClick = {
-                                            poll?.let { clipboardManager.setText(AnnotatedString(it.shareCode)) }
-                                        }) {
-                                            Icon(Icons.Default.ContentCopy, null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Copy")
-                                        }
-                                    }
-
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .background(
-                                                MaterialTheme.colorScheme.primaryContainer,
-                                                RoundedCornerShape(8.dp)
-                                            )
-                                            .padding(vertical = 16.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        poll?.let {
-                                            Text(
-                                                it.shareCode,
-                                                style = MaterialTheme.typography.headlineSmall,
-                                                fontWeight = FontWeight.Bold,
-                                                color = MaterialTheme.colorScheme.primary
-                                            )
-                                        }
-                                    }
-
-                                    Text(
-                                        "Share this code for others to join",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
 
                 // Join Button
-                if (model.myParticipant == null && poll?.status == PollStatus.ACTIVE) {
+                if (model.myParticipant == null && poll.status == PollStatus.ACTIVE) {
                     item {
                         Button(
                             onClick = {
@@ -357,146 +186,177 @@ fun PollDetailView(
                     }
                 }
 
-                // Final Date Display
-                model.finalEvent?.let { event ->
+                // "It's set", until the host reopens the results to change the day.
+                if (finalEvent != null && !isChangingDay) {
                     item {
-                        FinalDateDisplay(event)
-                    }
-                }
-
-                // Final Date Selection (for creator when closed)
-                if (model.isCreator && poll?.status == PollStatus.CLOSED && poll?.selectedStartTime == null) {
-                    item {
-                        Card {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(12.dp)
-                            ) {
-                                Text("Select Final Meeting Time", style = MaterialTheme.typography.titleMedium)
-                                Text(
-                                    "Choose the best time based on availability:",
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-
-                                model.rankedTimeOptions.forEach { option ->
-                                    val stats = model.responseSummary(option.id)
-                                    FinalDateOptionRow(
-                                        option = option,
-                                        pollTimeZone = poll?.timezone ?: "UTC",
-                                        stats = stats,
-                                        onClick = {
-                                            finalTimeOption = option
-                                        },
-                                        enabled = model.canMutatePoll
-                                    )
-                                }
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            FinalDayCard(finalEvent, model.finalOption?.let { model.responseSummary(it.id) }, model.now())
+                            Button(onClick = { addToCalendar(context, finalEvent) }, modifier = Modifier.fillMaxWidth()) {
+                                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                                Spacer(Modifier.width(8.dp))
+                                Text("Add it to your calendar")
+                            }
+                            if (model.canPickDay) {
+                                TextButton(
+                                    onClick = { isChangingDay = true; chosenTab = PollTab.RESULTS },
+                                    enabled = model.canMutatePoll,
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) { Text("Change the day") }
                             }
                         }
                     }
                 }
 
-                item {
-                    TimeOptionsCard(model.timeOptions) { option ->
-                        TimeOptionRow(
-                            option = option,
-                            pollTimeZone = poll?.timezone ?: "UTC",
-                            now = model.now(),
-                            calendarStatus = when (option.id) {
-                                in model.calendarCheck.busy -> OptionCalendarStatus.Busy(model.calendarCheck.events[option.id].orEmpty())
-                                in model.calendarCheck.unchecked -> OptionCalendarStatus.Unchecked
-                                else -> OptionCalendarStatus.Free
-                            },
-                            responses = model.responseSummary(option.id),
-                            // No poll setting hides the tally yet, so every viewer sees it as before.
-                            showsResponseTallies = true,
-                            canRespond = model.canRespond,
-                            response = model.localResponses[option.id],
-                            onResponseChange = { status -> model.setResponse(option.id, status) },
-                            onShowResponses = {
-                                holder.coverWithChild()
-                                onNavigateToResponses(option.id)
-                            },
-                            onShowConflicts = { conflictOption = option }
+                if (model.myParticipant != null && poll.status != PollStatus.ACTIVE && finalEvent == null) {
+                    item {
+                        Text(
+                            "This poll is no longer accepting responses.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
 
-                // Comment Field
-                if (model.myParticipant != null && poll?.status == PollStatus.ACTIVE) {
+                item {
+                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                        PollTab.entries.forEachIndexed { index, entry ->
+                            SegmentedButton(
+                                selected = tab == entry,
+                                onClick = {
+                                    chosenTab = entry
+                                    // Leaving the results also leaves a day change, so the "It's set" card comes back.
+                                    if (entry == PollTab.ANSWERS) isChangingDay = false
+                                },
+                                shape = SegmentedButtonDefaults.itemShape(index, PollTab.entries.size),
+                            ) { Text(entry.label) }
+                        }
+                    }
+                }
+
+                if (tab == PollTab.ANSWERS) {
                     item {
-                        Card {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                        TimeOptionsCard(model.timeOptions) { option ->
+                            TimeOptionRow(
+                                option = option,
+                                pollTimeZone = poll.timezone,
+                                now = model.now(),
+                                calendarStatus = when (option.id) {
+                                    in model.calendarCheck.busy -> OptionCalendarStatus.Busy(model.calendarCheck.events[option.id].orEmpty())
+                                    in model.calendarCheck.unchecked -> OptionCalendarStatus.Unchecked
+                                    else -> OptionCalendarStatus.Free
+                                },
+                                responses = model.responseSummary(option.id),
+                                // No poll setting hides the tally yet, so every viewer sees it as before.
+                                showsResponseTallies = true,
+                                canRespond = model.canRespond,
+                                response = model.localResponses[option.id],
+                                onResponseChange = { status -> model.setResponse(option.id, status) },
+                                onShowResponses = {
+                                    holder.coverWithChild()
+                                    onNavigateToResponses(option.id)
+                                },
+                                onShowConflicts = { conflictOption = option }
+                            )
+                        }
+                    }
+
+                    if (acceptsAnswers) {
+                        item {
+                            CommentField(
+                                value = model.localComment,
+                                enabled = !model.isSaving && model.availabilityLoaded,
+                                error = model.commentError,
+                                onValueChange = model::updateComment,
+                            )
+                        }
+                    }
+
+                    if (model.saveError != null) {
+                        item {
+                            Text(model.saveError.orEmpty(), color = MaterialTheme.colorScheme.error)
+                            if (model.myParticipant != null && !model.availabilityLoaded) {
+                                TextButton(onClick = { holder.launch { loadSavedAvailability() } }) {
+                                    Text("Retry loading saved responses")
+                                }
+                            } else if (model.hasVersionConflict) {
+                                TextButton(onClick = { holder.launch { reviewLatestVersion() } }) {
+                                    Text("Review latest saved version")
+                                }
+                            }
+                        }
+                    }
+                } else {
+                    if (isChangingDay) {
+                        item {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(
+                                    "Pick a new day to replace the one picked.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                TextButton(onClick = { isChangingDay = false }) { Text("Keep it") }
+                            }
+                        }
+                    }
+                    model.saveError?.let { message ->
+                        item { Text(message, color = MaterialTheme.colorScheme.error) }
+                    }
+
+                    item {
+                        Text(
+                            "Best first",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 4.dp)
+                        )
+                    }
+                    val best = model.bestOptionId
+                    val canPick = model.canPickDay && (finalEvent == null || isChangingDay)
+                    items(model.rankedTimeOptions, key = { it.id }) { option ->
+                        PollResultRow(
+                            option = option,
+                            pollTimeZone = poll.timezone,
+                            now = model.now(),
+                            summary = model.responseSummary(option.id),
+                            isBest = option.id == best,
+                            yesNames = if (option.id == best) model.yesNames(option.id) else emptyList(),
+                            onPick = { pickOption = option }.takeIf { canPick },
+                            pickEnabled = model.canMutatePoll,
+                            onShowResponses = {
+                                holder.coverWithChild()
+                                onNavigateToResponses(option.id)
+                            },
+                        )
+                    }
+
+                    // Nudging people to answer only helps while the poll still takes answers.
+                    if (model.acceptsResponses) {
+                        PollResultsText.waitingLine(model.participants)?.let { line ->
+                            item {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text(
+                                        line,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    TextButton(onClick = { clipboardManager.setText(AnnotatedString(pollShareLink(poll.shareCode))) }) {
+                                        Text("Copy link")
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (model.isCreator && poll.status == PollStatus.ACTIVE) {
+                        item {
+                            OutlinedButton(
+                                onClick = { showClosePollDialog = true },
+                                enabled = model.canMutatePoll,
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        "Add a comment (optional)",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        "${model.localComment.length}/${PollDetailModel.MAX_COMMENT_LENGTH}",
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                OutlinedTextField(
-                                    value = model.localComment,
-                                    enabled = !model.isSaving && model.availabilityLoaded,
-                                    onValueChange = model::updateComment,
-                                    placeholder = { Text("e.g., I'm flexible on timing, or I can only attend virtually...") },
-                                    modifier = Modifier.fillMaxWidth(),
-                                    minLines = 2,
-                                    maxLines = 4,
-                                    isError = model.commentError.isNotEmpty()
-                                )
-                                if (model.commentError.isNotEmpty()) {
-                                    Text(
-                                        model.commentError,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (model.saveError != null) {
-                    item {
-                        Text(model.saveError.orEmpty(), color = MaterialTheme.colorScheme.error)
-                        if (model.myParticipant != null && !model.availabilityLoaded) {
-                            TextButton(onClick = { holder.launch { loadSavedAvailability() } }) {
-                                Text("Retry loading saved responses")
-                            }
-                        } else if (model.hasVersionConflict) {
-                            TextButton(onClick = { holder.launch { reviewLatestVersion() } }) {
-                                Text("Review latest saved version")
-                            }
-                        }
-                    }
-                }
-
-                // Save Responses Button
-                if (model.myParticipant != null && poll?.status == PollStatus.ACTIVE) {
-                    item {
-                        Button(
-                            onClick = { holder.launch { save() } },
-                            modifier = Modifier.fillMaxWidth(),
-                            enabled = model.canSave
-                        ) {
-                            if (model.isSaving) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(20.dp),
-                                    color = MaterialTheme.colorScheme.onPrimary
-                                )
-                            } else {
-                                Text("Save Responses")
+                                Text("Close poll without picking a day")
                             }
                         }
                     }
@@ -534,29 +394,10 @@ fun PollDetailView(
                         )
                     }
                 }
-
-                // Close Poll Button
-                if (model.isCreator && poll?.status == PollStatus.ACTIVE) {
-                    item {
-                        Spacer(modifier = Modifier.height(16.dp))
-                        Button(
-                            onClick = { showClosePollDialog = true },
-                            enabled = model.canMutatePoll,
-                            modifier = Modifier.fillMaxWidth(),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            )
-                        ) {
-                            Text("Close Poll")
-                        }
-                    }
-                }
             }
         }
     }
 
-    // Close Poll Dialog
     if (model.editDraft != null) {
         EditPollView(model, onSave = { holder.launch { saveDetails() } })
     }
@@ -621,42 +462,167 @@ fun PollDetailView(
         CalendarConflictsSheet(option, model.calendarCheck.events[option.id].orEmpty(), onDismiss = { conflictOption = null })
     }
 
-    // Select Final Date Dialog
-    finalTimeOption?.let { option ->
-        val formattedOption = run {
-            val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
-                .apply { timeZone = PollDates.displayZone(option.isAllDay, poll?.timezone ?: "UTC") }
-            val dateStr = dateFormat.format(Date.from(option.startTime.toJavaInstant()))
-
-            if (option.isAllDay) {
-                dateStr
-            } else {
-                val timeFormat = SimpleDateFormat("h:mma", Locale.getDefault())
-                val startTime = timeFormat.format(Date.from(option.startTime.toJavaInstant()))
-                val endTime = timeFormat.format(Date.from(option.endTime.toJavaInstant()))
-                "$dateStr $startTime - $endTime"
-            }
-        }
-
+    pickOption?.let { option ->
+        val day = TimeOptionLabels.date(option, poll?.timezone ?: "UTC", model.now())
+        val label = if (option.isAllDay) day else "$day, ${TimeOptionLabels.timeRange(option.startTime, option.endTime)}"
         AlertDialog(
-            onDismissRequest = { finalTimeOption = null },
-            title = { Text("Select Final Date") },
-            text = { Text("Set $formattedOption as the final meeting time? All participants will be notified.") },
+            onDismissRequest = { pickOption = null },
+            title = { Text("Pick this day") },
+            text = {
+                val effect = if (poll?.status == PollStatus.ACTIVE) "This closes the poll to new answers." else "Everyone in the poll sees the new day."
+                Text("Pick $label? $effect")
+            },
             confirmButton = {
                 TextButton(onClick = {
-                    holder.launch { finalize(option) }
-                    finalTimeOption = null
+                    pickOption = null
+                    holder.launch { if (finalize(option)) isChangingDay = false }
                 }) {
-                    Text("Confirm")
+                    Text("Pick")
                 }
             },
             dismissButton = {
-                TextButton(onClick = { finalTimeOption = null }) {
+                TextButton(onClick = { pickOption = null }) {
                     Text("Cancel")
                 }
             }
         )
     }
+}
+
+/** The title, status, and "You host · Dana's house · 7 of 9 answered · closes Fri, Jan 9". */
+@Composable
+private fun PollHeader(model: PollDetailModel, poll: Poll) {
+    val closingSoon = poll.status == PollStatus.ACTIVE &&
+        poll.closesAt?.let(model::deadlineStatus) == DeadlineStatus.CLOSING_SOON
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(poll.title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            StatusBadge(poll.status)
+            if (closingSoon) {
+                Text(
+                    "Closes soon",
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MeetfulTheme.colors.ink,
+                    modifier = Modifier
+                        .background(MeetfulTheme.colors.warnBg, RoundedCornerShape(50))
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                )
+            }
+        }
+        Text(metaLine(model, poll), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        poll.description?.takeIf { it.isNotBlank() }?.let { description ->
+            Text(description, style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+private fun metaLine(model: PollDetailModel, poll: Poll): String {
+    val host = model.participants.firstOrNull { it.userId == poll.creatorId }
+    val closes = poll.closesAt?.takeIf { poll.status == PollStatus.ACTIVE }?.let { closesAt ->
+        // A due date's deadline is the start of the next day, so name the day its last moment falls on.
+        val date = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+            .format(PollDates.dueDate(closesAt, PollDates.zoneOrUtc(poll.timezone)).toJavaLocalDate())
+        if (model.deadlineStatus(closesAt) == DeadlineStatus.PAST_DUE) "closed $date" else "closes $date"
+    }
+    return listOfNotNull(
+        if (model.isCreator) "You host" else host?.let { "Hosted by ${it.displayName}" },
+        poll.location?.takeIf { it.isNotBlank() },
+        PollResultsText.answeredLabel(model.participants).takeIf { model.participants.isNotEmpty() },
+        closes,
+    ).joinToString(" · ")
+}
+
+/** "Note for the group (optional)", with its length against the limit. */
+@Composable
+private fun CommentField(value: String, enabled: Boolean, error: String, onValueChange: (String) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                "Note for the group (optional)",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                "${value.length}/${PollDetailModel.MAX_COMMENT_LENGTH}",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        OutlinedTextField(
+            value = value,
+            enabled = enabled,
+            onValueChange = onValueChange,
+            placeholder = { Text("I can bring snacks") },
+            modifier = Modifier.fillMaxWidth(),
+            minLines = 2,
+            maxLines = 4,
+            isError = error.isNotEmpty()
+        )
+        if (error.isNotEmpty()) {
+            Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+        }
+    }
+}
+
+/** Pinned under the answers: how many dates are left and the save button. */
+@Composable
+private fun SaveAnswersBar(unanswered: Int, enabled: Boolean, isSaving: Boolean, onSave: () -> Unit) {
+    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .navigationBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                when (unanswered) {
+                    0 -> "All dates answered"
+                    1 -> "1 date left to answer"
+                    else -> "$unanswered dates left to answer"
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f)
+            )
+            Button(onClick = onSave, enabled = enabled) {
+                if (isSaving) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.dp,
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                } else {
+                    Text("Save answers")
+                }
+            }
+        }
+    }
+}
+
+/** Opens the system share sheet with the poll's link and code. */
+private fun sharePoll(context: Context, poll: Poll) {
+    shareText(context, "Join my poll: ${poll.title}\n\n${pollShareLink(poll.shareCode)}\n\nShare Code: ${poll.shareCode}")
+}
+
+/** Opens the device calendar's new-event screen, filled in with the picked day. */
+private fun addToCalendar(context: Context, event: FinalCalendarEvent) {
+    val (begin, end) = event.insertBounds
+    context.startActivity(Intent(Intent.ACTION_INSERT).apply {
+        data = CalendarContract.Events.CONTENT_URI
+        putExtra(CalendarContract.Events.TITLE, event.title)
+        if (event.isAllDay) putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin.toEpochMilliseconds())
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end.toEpochMilliseconds())
+        event.description?.let { putExtra(CalendarContract.Events.DESCRIPTION, it) }
+        event.location?.let { putExtra(CalendarContract.Events.EVENT_LOCATION, it) }
+    })
 }
 
 /** Ends the participants list for someone who can still leave this poll. */
@@ -683,35 +649,6 @@ private fun LeavePollSection(enabled: Boolean, isLeaving: Boolean, error: String
     }
 }
 
-/**
- * How many participants had one outcome for an option: a circle in the answer's color,
- * or a dashed outline for no response.
- */
-@Composable
-fun ResponseCount(count: Int, outcome: ResponseOutcome) {
-    val circle = Modifier.defaultMinSize(minWidth = 28.dp, minHeight = 28.dp)
-    val foregroundColor = when (outcome) {
-        is ResponseOutcome.Answered -> outcome.status.onTint()
-        ResponseOutcome.NoResponse -> MaterialTheme.colorScheme.onSurfaceVariant
-    }
-
-    Box(
-        modifier = when (outcome) {
-            is ResponseOutcome.Answered -> circle.background(outcome.status.tint(), RoundedCornerShape(50))
-            ResponseOutcome.NoResponse -> circle.dashedOutline(MeetfulTheme.colors.no)
-        },
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            "$count",
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.SemiBold,
-            color = foregroundColor,
-            modifier = Modifier.padding(horizontal = 4.dp)
-        )
-    }
-}
-
 /** An outcome's icon in a circle of its color, beside a heading that names the outcome. */
 @Composable
 fun ResponseIcon(outcome: ResponseOutcome) {
@@ -722,134 +659,6 @@ fun ResponseIcon(outcome: ResponseOutcome) {
         }
         ResponseOutcome.NoResponse -> Box(circle.dashedOutline(MeetfulTheme.colors.no), contentAlignment = Alignment.Center) {
             Icon(Icons.Default.Remove, null, Modifier.size(14.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-fun FinalDateDisplay(event: FinalCalendarEvent) {
-    val context = LocalContext.current
-
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Final Meeting Time Selected",
-                style = MaterialTheme.typography.titleMedium,
-            )
-
-            Button(
-                onClick = {
-                    val (begin, end) = event.insertBounds
-                    val intent = Intent(Intent.ACTION_INSERT).apply {
-                        data = CalendarContract.Events.CONTENT_URI
-                        putExtra(CalendarContract.Events.TITLE, event.title)
-                        if (event.isAllDay) putExtra(CalendarContract.EXTRA_EVENT_ALL_DAY, true)
-                        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, begin.toEpochMilliseconds())
-                        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, end.toEpochMilliseconds())
-                        event.description?.let { putExtra(CalendarContract.Events.DESCRIPTION, it) }
-                        event.location?.let { putExtra(CalendarContract.Events.EVENT_LOCATION, it) }
-                    }
-                    context.startActivity(intent)
-                },
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary
-                )
-            ) {
-                Icon(
-                    Icons.Default.Add,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-                Spacer(Modifier.width(4.dp))
-                Text("Add to Calendar", style = MaterialTheme.typography.labelMedium)
-            }
-        }
-
-        // The day picked: pine, with the marigold dot for the day that works.
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(MaterialTheme.colorScheme.primary, RoundedCornerShape(MeetfulRadius.card))
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            val onPine = MaterialTheme.colorScheme.onPrimary
-            val dateFormat = SimpleDateFormat("MMMM d, yyyy", Locale.getDefault())
-                .apply { timeZone = PollDates.displayZone(event.isAllDay, event.pollTimeZone) }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(10.dp).background(MaterialTheme.colorScheme.tertiary, CircleShape))
-                Spacer(Modifier.width(10.dp))
-                Text(
-                    dateFormat.format(Date.from(event.start.toJavaInstant())),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = onPine
-                )
-            }
-
-            if (!event.isAllDay) {
-                val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-                val start = timeFormat.format(Date.from(event.start.toJavaInstant()))
-                val end = timeFormat.format(Date.from(event.end.toJavaInstant()))
-                Text("$start - $end", style = MaterialTheme.typography.bodyLarge, color = onPine)
-            }
-        }
-    }
-}
-
-@Composable
-fun FinalDateOptionRow(
-    option: PollTimeOption,
-    pollTimeZone: String,
-    stats: ResponseSummary,
-    onClick: () -> Unit,
-    enabled: Boolean
-) {
-    OutlinedCard(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = enabled, onClick = onClick)
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Column {
-                val dateFormat = SimpleDateFormat("MMM d, yyyy", Locale.getDefault())
-                    .apply { timeZone = PollDates.displayZone(option.isAllDay, pollTimeZone) }
-                Text(
-                    dateFormat.format(Date.from(option.startTime.toJavaInstant())),
-                    style = MaterialTheme.typography.titleSmall
-                )
-
-                if (option.isAllDay) {
-                    Text("All day", style = MaterialTheme.typography.bodySmall)
-                } else {
-                    val timeFormat = SimpleDateFormat("h:mm a", Locale.getDefault())
-                    val start = timeFormat.format(Date.from(option.startTime.toJavaInstant()))
-                    val end = timeFormat.format(Date.from(option.endTime.toJavaInstant()))
-                    Text("$start - $end", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-
-            Row(
-                modifier = Modifier.clearAndSetSemantics { contentDescription = stats.tallyLabel },
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                ResponseCount(stats.available, ResponseOutcome.Answered(AvailabilityStatus.AVAILABLE))
-                ResponseCount(stats.maybe, ResponseOutcome.Answered(AvailabilityStatus.MAYBE))
-                ResponseCount(stats.unavailable, ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE))
-                ResponseCount(stats.noResponse, ResponseOutcome.NoResponse)
-
-                Icon(Icons.Default.ChevronRight, null)
-            }
         }
     }
 }

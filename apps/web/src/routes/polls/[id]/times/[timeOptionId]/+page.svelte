@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { participantName } from '$lib/poll-results';
 	import { onMount, onDestroy } from 'svelte';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
@@ -40,7 +41,7 @@
 				return {
 					outcome: response?.status ?? ('no_response' as const),
 					participant_id: participant.id,
-					participant_name: participant.profiles?.display_name || participant.anonymous_name || 'Anonymous',
+					participant_name: participantName(participant),
 					note: response?.note ?? null
 				};
 			})

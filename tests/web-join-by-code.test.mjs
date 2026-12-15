@@ -111,7 +111,7 @@ test('the share link carries the code, not the poll id', async () => {
   const { joinPath } = await import(pathToFileURL(join(lib, 'join-by-code.ts')));
   assert.equal(joinPath('BFZZ7J'), '/join/BFZZ7J');
   const detail = await readFile(join(routes, 'polls/[id]/+page.svelte'), 'utf8');
-  assert.match(detail, /joinPath\(\$currentPoll\.share_code\)/);
+  assert.match(detail, /pollLink\(window\.location\.origin, \$currentPoll\.share_code\)/);
   assert.doesNotMatch(detail, /window\.location\.href/, 'web sharing keeps the code-based preview link');
 });
 

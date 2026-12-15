@@ -45,4 +45,9 @@ export function timeRangeLabel(start: string | Date, end: string | Date, zone: s
 	return `${time(from, !sharesPeriod)}–${time(to, true)}`
 }
 
+/** "All day", or the option's time range in the viewer's zone. */
+export function optionTimeLabel(option: { start_time: string; end_time: string; is_all_day: boolean }, viewerZone: string): string {
+	return option.is_all_day ? 'All day' : timeRangeLabel(option.start_time, option.end_time, viewerZone)
+}
+
 export const answerLabels: Record<AvailabilityStatus, string> = { available: 'Yes', maybe: 'Maybe', unavailable: 'No' }

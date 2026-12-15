@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { participantName } from '../poll-results';
 	import type { PollParticipant } from '../supabase';
 
 	// `onLeave` is passed only while the viewer belongs to a poll that can still be left.
@@ -24,7 +25,7 @@
 					<div class="participant-info">
 						<div class="participant-header">
 							<span class="participant-name">
-								{participant.profiles?.display_name || participant.anonymous_name || 'Anonymous'}
+								{participantName(participant)}
 							</span>
 							{#if participant.id === currentParticipantId}
 								<span class="you-badge">You</span>

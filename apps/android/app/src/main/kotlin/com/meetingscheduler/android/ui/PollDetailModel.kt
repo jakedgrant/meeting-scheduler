@@ -165,13 +165,15 @@ class PollDetailModel(
     val isCreator: Boolean get() = poll?.creatorId == accountId
     val canRespond: Boolean
         get() = myParticipant != null && poll?.status == PollStatus.ACTIVE && availabilityLoaded && !isLoading && !isMutatingPoll
-    /** Only a participant of an open poll, active and before its deadline, can leave it. */
-    val offersLeave: Boolean
+    /** Whether the poll still takes answers: active, and before its deadline. */
+    val acceptsResponses: Boolean
         get() {
             val current = poll ?: return false
-            return myParticipant != null && current.status == PollStatus.ACTIVE && isCurrentAccount() &&
-                current.closesAt?.let(::deadlineStatus) != DeadlineStatus.PAST_DUE
+            return current.status == PollStatus.ACTIVE && current.closesAt?.let(::deadlineStatus) != DeadlineStatus.PAST_DUE
         }
+    /** Only a participant of an open poll, active and before its deadline, can leave it. */
+    val offersLeave: Boolean
+        get() = myParticipant != null && acceptsResponses && isCurrentAccount()
     /** Whether a leave can start now, rather than waiting for another command to finish. */
     val canLeave: Boolean get() = offersLeave && canMutatePoll
     val canSave: Boolean
@@ -198,10 +200,34 @@ class PollDetailModel(
             val current = poll ?: return null
             val start = current.selectedStartTime ?: return null
             val end = current.selectedEndTime ?: return null
-            // Finalization copies the chosen option's interval onto the poll.
-            val isAllDay = timeOptions.any { it.isAllDay && it.startTime == start && it.endTime == end }
-            return FinalCalendarEvent(current.title, start, end, isAllDay, current.timezone, current.description, current.location)
+            return FinalCalendarEvent(current.title, start, end, finalOption?.isAllDay == true, current.timezone, current.description, current.location)
         }
+
+    /** The option the host picked: finalization copies its interval onto the poll. */
+    val finalOption: PollTimeOption?
+        get() {
+            val current = poll ?: return null
+            val start = current.selectedStartTime ?: return null
+            val end = current.selectedEndTime ?: return null
+            return timeOptions.firstOrNull { it.startTime == start && it.endTime == end }
+        }
+
+    /**
+     * The option the results call the best day: the first ranked, as long as someone can make it.
+     * With no yes anywhere there is no best day to point at.
+     */
+    val bestOptionId: String?
+        get() = rankedTimeOptions.firstOrNull()?.takeIf { responseSummary(it.id).available > 0 }?.id
+
+    /** Whether the host may pick the day, or pick another: their own poll, while it is open or closed. Picking closes the poll. */
+    val canPickDay: Boolean
+        get() = isCreator && isCurrentAccount() && poll?.status.let { it == PollStatus.ACTIVE || it == PollStatus.CLOSED }
+
+    /** Everyone who said yes to an option, in roster order; a participant's last answer wins. */
+    fun yesNames(optionId: String): List<String> {
+        val answers = responses.filter { it.timeOptionId == optionId }.associate { it.participantId to it.status }
+        return participants.filter { answers[it.id] == AvailabilityStatus.AVAILABLE }.map { it.displayName }
+    }
 
     /**
      * Past due from the deadline instant on, as on iOS and in the database, which refuses saves
@@ -430,7 +456,7 @@ class PollDetailModel(
             }
         } catch (error: Exception) {
             if (isCurrentAccount()) {
-                saveError = "Availability was not confirmed saved. Your draft is unchanged. Tap Save Responses to retry."
+                saveError = "Availability was not confirmed saved. Your draft is unchanged. Tap Save answers to retry."
             }
         } finally {
             isSaving = false
@@ -455,7 +481,7 @@ class PollDetailModel(
         saveSession.acceptLoaded(latest)
         conflictSnapshot = null
         hasVersionConflict = false
-        saveError = "Your draft is unchanged. Tap Save Responses to replace the latest version with your draft."
+        saveError = "Your draft is unchanged. Tap Save answers to replace the latest version with your draft."
     }
 
     /** Discards the draft and shows the latest saved version. */
@@ -526,16 +552,27 @@ class PollDetailModel(
         } finally { isClosingPoll = false }
     }
 
-    suspend fun finalize(option: PollTimeOption) {
-        if (!canMutatePoll) return
+    /**
+     * Picks [option] as the day, which closes the poll. Returns true only when the pick saved and
+     * this screen still shows the account that made it.
+     */
+    suspend fun finalize(option: PollTimeOption): Boolean {
+        if (!canMutatePoll) return false
         isSelectingFinalDate = true
-        try {
+        return try {
             val finalized = polls.finalizePoll(pollId, option.id)
-            if (isCurrentAccount()) poll = finalized
+            // A pick that lands after the account changed belongs to the old account's screen.
+            isCurrentAccount().also { current ->
+                if (current) {
+                    poll = finalized
+                    saveError = null
+                }
+            }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
-            if (isCurrentAccount()) saveError = "The final date could not be saved. Try again."
+            if (isCurrentAccount()) saveError = "The day could not be picked. Try again."
+            false
         } finally {
             isSelectingFinalDate = false
         }

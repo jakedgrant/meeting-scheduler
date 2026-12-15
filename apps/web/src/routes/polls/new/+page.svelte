@@ -56,7 +56,7 @@
 		timeOptions: ['Time options', 'Add the times people can vote on.'],
 		deadline: ['Response deadline', 'Choose when voting closes. You can skip this.'],
 		eventPass: ['Event Pass', 'Review your poll, then create it.'],
-		share: ['Poll created', '']
+		share: ['Your poll is ready', '']
 	};
 
 	async function move(next: FlowStep) {
@@ -108,12 +108,12 @@
 			<span class="badge" aria-hidden="true">
 				<svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>
 			</span>
-			<h1 bind:this={heading} tabindex="-1">Poll created</h1>
-			<p class="lead">{result.poll.title} is live. Share it any way you like.</p>
+			<h1 bind:this={heading} tabindex="-1">Your poll is ready</h1>
+			<p class="lead">Send it to the group chat. Everyone can answer with just their name.</p>
 		</div>
 		<PollShare title={result.poll.title} shareCode={result.poll.share_code} />
 		<div class="actions end">
-			<a class="btn-link" href={`/polls/${result.poll.id}`}>Open poll</a>
+			<a class="btn-link" href={`/polls/${result.poll.id}`}>Open the poll</a>
 		</div>
 	{:else}
 		<form onsubmit={submit}>
