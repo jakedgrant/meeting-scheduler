@@ -37,10 +37,10 @@ struct PollSharingStep: View {
                 .background(Color.mfPine, in: Circle())
                 .accessibilityHidden(true)
 
-            Text("Poll created")
+            Text("Your poll is ready")
                 .font(.mfDisplay)
 
-            Text("\(poll.title) is live. Share it any way you like.")
+            Text("Send it to the group chat. Everyone can answer with just their name.")
                 .foregroundStyle(Color.mfMuted)
                 .multilineTextAlignment(.center)
         }

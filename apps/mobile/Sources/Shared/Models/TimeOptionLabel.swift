@@ -19,6 +19,13 @@ public enum TimeOptionLabel {
         return date.formatted(style)
     }
 
+    /// "All day", or the option's time range.
+    public static func time(of option: PollTimeOption, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        option.isAllDay
+            ? String(localized: "All day")
+            : timeRange(from: option.startTime, to: option.endTime, calendar: calendar, locale: locale)
+    }
+
     /// "6–8 PM": each end drops ":00", and both ends share AM/PM when they match. A 24-hour locale
     /// shows "18:00–20:00". A range that ends on a later day names it: "11 PM – 1 AM (Dec 2)". An end
     /// at the following midnight belongs to the start's day.
@@ -104,6 +111,11 @@ public extension ResponseSummary {
             TallySegment(outcome: .answered(.unavailable), count: unavailable),
             TallySegment(outcome: .noResponse, count: noResponse),
         ].filter { $0.count > 0 }
+    }
+
+    /// "6 yes · 1 maybe · 0 no".
+    var countsLabel: String {
+        String(localized: "\(available) yes · \(maybe) maybe · \(unavailable) no")
     }
 
     /// "2 yes, 1 maybe, 0 no, 2 no response", for assistive technologies.

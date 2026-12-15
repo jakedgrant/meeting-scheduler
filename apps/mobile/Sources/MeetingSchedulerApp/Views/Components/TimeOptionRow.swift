@@ -50,7 +50,7 @@ struct TimeOptionRow: View {
                     Text(TimeOptionLabel.date(of: option, pollTimeZone: pollTimeZone, now: now))
                         .font(.mfBody)
                         .fontWeight(.semibold)
-                    Text(timeText)
+                    Text(TimeOptionLabel.time(of: option))
                         .font(.mfSubheadline)
                         .foregroundStyle(Color.mfMuted)
                 }
@@ -65,12 +65,6 @@ struct TimeOptionRow: View {
                 ResponseControl(selection: response, onSelect: onRespond, scalesWithText: stacked)
             }
         }
-    }
-
-    private var timeText: String {
-        option.isAllDay
-            ? String(localized: "All day")
-            : TimeOptionLabel.timeRange(from: option.startTime, to: option.endTime)
     }
 
     @ViewBuilder

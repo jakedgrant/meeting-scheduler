@@ -69,5 +69,14 @@ object TimeOptionLabels {
     fun eventTitle(event: CalendarConflict): String = event.title.ifEmpty { "Untitled event" }
 
     fun eventTime(event: CalendarConflict, zone: TimeZone = TimeZone.currentSystemDefault(), locale: Locale = Locale.getDefault()): String =
-        if (event.isAllDay) "All day" else timeRange(event.start, event.end, zone, locale)
+        time(event.start, event.end, event.isAllDay, zone, locale)
+
+    /** "All day", or the time range. */
+    fun time(
+        start: Instant,
+        end: Instant,
+        isAllDay: Boolean,
+        zone: TimeZone = TimeZone.currentSystemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String = if (isAllDay) "All day" else timeRange(start, end, zone, locale)
 }

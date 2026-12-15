@@ -583,4 +583,91 @@ class PollDetailModelTest {
         assertEquals("", model.localComment)
         assertTrue(model.responses.none { it.participantId == "member" })
     }
+
+    @Test fun resultsNameTheBestDayAndWhoSaidYes() = runBlocking<Unit> {
+        val bo = other.copy(anonymousName = "Bo")
+        val cy = PollParticipant("third", "poll", anonymousName = "Cy", accessToken = "", createdAt = stamp, updatedAt = stamp)
+        fun answer(id: String, participant: String, option: String, status: AvailabilityStatus) =
+            AvailabilityResponse(id, participant, option, status, createdAt = stamp, updatedAt = stamp)
+        val model = PollDetailModel("poll", FakePolls({ detail.copy(participants = listOf(bo, cy), responses = listOf(
+            answer("r1", "other", "second", AvailabilityStatus.AVAILABLE),
+            answer("r2", "third", "second", AvailabilityStatus.MAYBE),
+            answer("r3", "third", "second", AvailabilityStatus.AVAILABLE),
+            answer("r4", "third", "first", AvailabilityStatus.AVAILABLE),
+        )) }), FakeCalendar(), clock)
+        model.load()
+        assertEquals("second", model.bestOptionId)
+        // A participant's last answer wins, and names keep roster order.
+        assertEquals(listOf("Bo", "Cy"), model.yesNames("second"))
+        assertEquals(listOf("Cy"), model.yesNames("first"))
+    }
+
+    @Test fun noOptionIsTheBestDayWithoutAYes() = runBlocking<Unit> {
+        val model = PollDetailModel("poll", FakePolls({ detail.copy(participants = listOf(other), responses = listOf(
+            AvailabilityResponse("r1", "other", "second", AvailabilityStatus.MAYBE, createdAt = stamp, updatedAt = stamp),
+        )) }), FakeCalendar(), clock)
+        model.load()
+        assertEquals("second", model.rankedTimeOptions.first().id)
+        assertNull(model.bestOptionId)
+    }
+
+    @Test fun onlyTheHostPicksTheDayOfAnOpenOrClosedPoll() = runBlocking<Unit> {
+        fun model(status: PollStatus, creator: String = "account"): Pair<PollDetailModel, FakePolls> {
+            val polls = FakePolls({ detail.copy(poll = poll.copy(creatorId = creator, status = status)) }).apply { availability = { savedSnapshot } }
+            return PollDetailModel("poll", polls, FakeCalendar(), clock) to polls
+        }
+        for ((status, expected) in listOf(PollStatus.ACTIVE to true, PollStatus.CLOSED to true, PollStatus.DRAFT to false, PollStatus.ARCHIVED to false)) {
+            val (host, _) = model(status)
+            host.load()
+            assertEquals(status.name, expected, host.canPickDay)
+        }
+        val (guest, _) = model(PollStatus.ACTIVE, creator = "owner")
+        guest.load()
+        assertFalse(guest.canPickDay)
+        val (switched, polls) = model(PollStatus.CLOSED)
+        switched.load()
+        polls.generation = 2
+        assertFalse(switched.canPickDay)
+    }
+
+    @Test fun theFinalOptionIsTheOneWithThePickedInterval() = runBlocking<Unit> {
+        val finalized = poll.copy(status = PollStatus.CLOSED, selectedStartTime = second.startTime, selectedEndTime = second.endTime)
+        val model = PollDetailModel("poll", FakePolls({ detail.copy(poll = finalized) }).apply { availability = { savedSnapshot } }, FakeCalendar(), clock)
+        assertNull(model.finalOption)
+        model.load()
+        assertEquals(second, model.finalOption)
+        val moved = PollDetailModel("poll", FakePolls({ detail.copy(poll = finalized.copy(selectedEndTime = second.endTime + 1.hours)) })
+            .apply { availability = { savedSnapshot } }, FakeCalendar(), clock)
+        moved.load()
+        assertNull(moved.finalOption)
+    }
+
+    @Test fun aPickReportsWhetherItWasSaved() = runBlocking<Unit> {
+        val owned = detail.copy(poll = poll.copy(creatorId = "account"))
+        val polls = FakePolls({ owned }).apply { availability = { savedSnapshot } }
+        val model = PollDetailModel("poll", polls, FakeCalendar(), clock)
+        model.load()
+        polls.finalize = { throw java.io.IOException("offline") }
+        assertFalse(model.finalize(first))
+        assertEquals("The day could not be picked. Try again.", model.saveError)
+        polls.finalize = { owned.poll.copy(status = PollStatus.CLOSED, selectedStartTime = first.startTime, selectedEndTime = first.endTime) }
+        assertTrue(model.finalize(first))
+        assertEquals(first, model.finalOption)
+        assertNull(model.saveError)
+    }
+
+    @Test fun anActivePollStopsTakingAnswersAtItsDeadline() = runBlocking<Unit> {
+        val open = PollDetailModel("poll", FakePolls({ detail.copy(poll = poll.copy(closesAt = now + 1.hours)) })
+            .apply { availability = { savedSnapshot } }, FakeCalendar(), clock)
+        open.load()
+        assertTrue(open.acceptsResponses)
+        val pastDue = PollDetailModel("poll", FakePolls({ detail.copy(poll = poll.copy(closesAt = now)) })
+            .apply { availability = { savedSnapshot } }, FakeCalendar(), clock)
+        pastDue.load()
+        assertFalse(pastDue.acceptsResponses)
+        val closed = PollDetailModel("poll", FakePolls({ detail.copy(poll = poll.copy(status = PollStatus.CLOSED)) })
+            .apply { availability = { savedSnapshot } }, FakeCalendar(), clock)
+        closed.load()
+        assertFalse(closed.acceptsResponses)
+    }
 }

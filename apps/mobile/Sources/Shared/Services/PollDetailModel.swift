@@ -27,11 +27,7 @@ public struct ResponseSummary: Equatable, Sendable {
     /// participant's last response wins.
     public init(optionId: UUID, participants: [PollParticipant], responses: [AvailabilityResponse]) {
         let roster = Set(participants.map(\.id))
-        let answers = Dictionary(
-            responses
-                .filter { $0.timeOptionId == optionId && roster.contains($0.participantId) }
-                .map { ($0.participantId, $0.status) },
-            uniquingKeysWith: { _, last in last })
+        let answers = Self.answers(to: optionId, from: roster, responses: responses)
         let count = { (status: AvailabilityStatus) in answers.values.count { $0 == status } }
         self.init(
             available: count(.available),
@@ -39,6 +35,15 @@ public struct ResponseSummary: Equatable, Sendable {
             unavailable: count(.unavailable),
             noResponse: roster.count - answers.count
         )
+    }
+
+    /// Each of `roster`'s answers to `optionId`, by participant. A participant's last response wins.
+    static func answers(to optionId: UUID, from roster: Set<UUID>, responses: [AvailabilityResponse]) -> [UUID: AvailabilityStatus] {
+        Dictionary(
+            responses
+                .filter { $0.timeOptionId == optionId && roster.contains($0.participantId) }
+                .map { ($0.participantId, $0.status) },
+            uniquingKeysWith: { _, last in last })
     }
 }
 
@@ -146,6 +151,12 @@ public final class PollDetailModel {
         poll.flatMap { DeviceCalendarEvent(finalTimeOf: $0, options: timeOptions) }
     }
 
+    /// The option the host picked, for its counts on the "It's set" card.
+    public var finalOption: PollTimeOption? {
+        guard let start = poll?.selectedStartTime, let end = poll?.selectedEndTime else { return nil }
+        return timeOptions.first { $0.startTime == start && $0.endTime == end }
+    }
+
     public var isCreator: Bool {
         poll?.creatorId == auth.currentUserId
     }
@@ -206,6 +217,26 @@ public final class PollDetailModel {
 
     public func responseSummary(for optionId: UUID) -> ResponseSummary {
         ResponseSummary(optionId: optionId, participants: participants, responses: responses)
+    }
+
+    /// The option the results call the best day: the first ranked, as long as someone can make
+    /// it. With no yes anywhere there is no best day to point at.
+    public var bestOptionId: UUID? {
+        guard let first = rankedTimeOptions.first, responseSummary(for: first.id).available > 0 else { return nil }
+        return first.id
+    }
+
+    /// Everyone who said yes to an option, in roster order.
+    public func yesNames(for optionId: UUID) -> [String] {
+        let answers = ResponseSummary.answers(to: optionId, from: Set(participants.map(\.id)), responses: responses)
+        return participants.filter { answers[$0.id] == .available }.map(\.displayName)
+    }
+
+    /// Whether the host may pick the day, or pick another: their own poll, while it is open or
+    /// closed. Picking closes the poll.
+    public var canPickDay: Bool {
+        guard let status = poll?.status else { return false }
+        return isCreator && displaysCurrentAccount && (status == .active || status == .closed)
     }
 
     public func isCurrentUser(_ participant: PollParticipant) -> Bool {
@@ -456,7 +487,7 @@ public final class PollDetailModel {
                 self.actionError = nil
             },
             onFailure: { _ in
-                self.actionError = "The final time could not be confirmed. Reload the poll and try again."
+                self.actionError = "The day could not be picked. Reload the poll and try again."
             },
             onCompletion: { self.isSelectingFinalDate = false; self.isChangingPoll = false },
             isCurrent: { generation == self.generation }

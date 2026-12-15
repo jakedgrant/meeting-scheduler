@@ -313,6 +313,43 @@ final class PollDetailModelTests: XCTestCase {
             ResponseSummary(available: 0, maybe: 1, unavailable: 0, noResponse: 1))
     }
 
+    func testResultsNameTheBestDayAndWhoSaidYes() async {
+        let fixture = fixture()
+        await fixture.model.load()
+        XCTAssertEqual(fixture.model.bestOptionId, fixture.options[2].id)
+        XCTAssertEqual(fixture.model.yesNames(for: fixture.options[2].id), ["Guest"])
+        XCTAssertEqual(fixture.model.yesNames(for: fixture.options[1].id), [])
+    }
+
+    func testTheFinalOptionIsTheOneWithThePickedInterval() async {
+        let open = fixture()
+        await open.model.load()
+        XCTAssertNil(open.model.finalOption)
+        let finalized = fixture(status: .closed, creatorId: account, finalized: true)
+        await finalized.model.load()
+        XCTAssertEqual(finalized.model.finalOption?.id, finalized.options[0].id)
+    }
+
+    func testNoOptionIsTheBestDayWithoutAYes() async {
+        let fixture = fixture()
+        let other = fixture.polls.sampleParticipants[1]
+        fixture.polls.sampleResponses = [
+            AvailabilityResponse(participantId: other.id, timeOptionId: fixture.options[0].id, status: .maybe)
+        ]
+        await fixture.model.load()
+        XCTAssertNil(fixture.model.bestOptionId)
+    }
+
+    func testOnlyTheHostPicksTheDayOfAnOpenOrClosedPoll() async {
+        for (status, creator, expected) in [
+            (PollStatus.active, account, true), (.closed, account, true), (.archived, account, false), (.active, UUID(), false),
+        ] {
+            let fixture = fixture(status: status, creatorId: creator)
+            await fixture.model.load()
+            XCTAssertEqual(fixture.model.canPickDay, expected, "\(status)")
+        }
+    }
+
     func testRankingPutsBlanksAboveConflictsAndBreaksTiesByStart() async {
         let fixture = fixture()
         let other = fixture.polls.sampleParticipants[1]

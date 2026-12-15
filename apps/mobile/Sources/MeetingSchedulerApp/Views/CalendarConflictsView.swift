@@ -19,7 +19,7 @@ struct CalendarConflictsView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(option.displayDate(pollTimeZone: pollTimeZone), style: .date)
                             .font(.mfHeading)
-                        Text(timeText)
+                        Text(TimeOptionLabel.time(of: option))
                             .font(.mfSubheadline)
                             .foregroundStyle(Color.mfMuted)
                     }
@@ -75,12 +75,6 @@ struct CalendarConflictsView: View {
                 }
             }
         }
-    }
-
-    private var timeText: String {
-        option.isAllDay
-            ? String(localized: "All day")
-            : TimeOptionLabel.timeRange(from: option.startTime, to: option.endTime)
     }
 
     private func timeText(of conflict: CalendarConflict) -> String {

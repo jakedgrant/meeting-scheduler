@@ -138,7 +138,7 @@ fun TimeOptionRow(
                     overflow = TextOverflow.Ellipsis
                 )
                 Text(
-                    if (option.isAllDay) "All day" else TimeOptionLabels.timeRange(option.startTime, option.endTime),
+                    TimeOptionLabels.time(option.startTime, option.endTime, option.isAllDay),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
@@ -335,6 +335,10 @@ fun ResponseSummary.tallySegments(): List<Pair<ResponseOutcome, Int>> =
         ResponseOutcome.Answered(AvailabilityStatus.UNAVAILABLE) to unavailable,
         ResponseOutcome.NoResponse to noResponse
     ).filter { it.second > 0 }
+
+/** "6 yes · 1 maybe · 0 no". */
+val ResponseSummary.countsLabel: String
+    get() = "$available yes · $maybe maybe · $unavailable no"
 
 /** "2 yes, 1 maybe, 0 no, 2 no response". */
 val ResponseSummary.tallyLabel: String

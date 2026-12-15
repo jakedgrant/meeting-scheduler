@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, readFile, writeFile, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { participantRow } from './helpers/web-rows.mjs';
@@ -24,7 +24,7 @@ async function component(t) {
       b.onLoad({ filter: /\.svelte$/ }, async args => {
         const compiled = compile(await readFile(args.path, 'utf8'), { filename: args.path, generate: 'server' });
         css += compiled.css?.code ?? '';
-        return { contents: compiled.js.code, loader: 'js', resolveDir: join(root, 'apps/web') };
+        return { contents: compiled.js.code, loader: 'js', resolveDir: dirname(args.path) };
       });
     } }]
   });

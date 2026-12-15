@@ -1,7 +1,8 @@
 <script lang="ts">
 	import type { AvailabilityStatus, PollTimeOption } from '$lib/supabase';
-	import { answerLabels, optionDateLabel, timeRangeLabel } from '$lib/time-option-labels';
-	import { tallyLabel, tallySegments, type ResponseSummary } from '$lib/response-summary';
+	import { answerLabels, optionDateLabel, optionTimeLabel } from '$lib/time-option-labels';
+	import type { ResponseSummary } from '$lib/response-summary';
+	import TallyBar from '$lib/components/TallyBar.svelte';
 	import { currentZone } from '$lib/date-time';
 
 	/** What the viewer's calendar says about this option. */
@@ -37,8 +38,7 @@
 	const statuses: AvailabilityStatus[] = ['available', 'maybe', 'unavailable'];
 	const viewerZone = currentZone();
 	const dateLabel = $derived(optionDateLabel(option, pollZone, now, viewerZone));
-	const timeLabel = $derived(option.is_all_day ? 'All day' : timeRangeLabel(option.start_time, option.end_time, viewerZone));
-	const segments = $derived(summary ? tallySegments(summary) : []);
+	const timeLabel = $derived(optionTimeLabel(option, viewerZone));
 	const conflictText = 'Conflicts with an event on your Google Calendar';
 	let conflictDialog: HTMLDialogElement | undefined = $state();
 </script>
@@ -103,13 +103,7 @@
 	{/if}
 
 	{#if showTallies}
-		<div class="tally" role="img" aria-label={summary ? tallyLabel(summary) : 'Loading responses'}>
-			{#each segments as segment (segment.outcome)}
-				<span class="segment {segment.outcome}" style:flex-grow={segment.count}></span>
-			{:else}
-				<span class="segment empty"></span>
-			{/each}
-		</div>
+		<TallyBar {summary} />
 	{/if}
 </div>
 
@@ -293,49 +287,6 @@
 		margin: 0;
 		font-size: 0.8125rem;
 		color: var(--mf-muted);
-	}
-
-	.tally {
-		display: flex;
-		gap: 3px;
-		height: 8px;
-	}
-
-	.segment {
-		flex: 1 1 0;
-		box-sizing: border-box;
-		border-radius: 2px;
-	}
-
-	.segment:first-child {
-		border-top-left-radius: 4px;
-		border-bottom-left-radius: 4px;
-	}
-
-	.segment:last-child {
-		border-top-right-radius: 4px;
-		border-bottom-right-radius: 4px;
-	}
-
-	.segment.available {
-		background: var(--mf-yes);
-	}
-
-	.segment.maybe {
-		background: var(--mf-maybe);
-	}
-
-	.segment.unavailable {
-		background: var(--mf-no);
-	}
-
-	/* No answer yet is an outline, so it reads apart from No. */
-	.segment.no_response {
-		border: 2px dashed var(--mf-no);
-	}
-
-	.segment.empty {
-		background: var(--mf-line);
 	}
 
 	dialog {

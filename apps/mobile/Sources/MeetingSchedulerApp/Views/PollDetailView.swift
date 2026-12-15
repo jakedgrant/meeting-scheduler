@@ -18,6 +18,10 @@ struct PollDetailView: View {
 }
 
 private struct PollDetailScreen: View {
+    private enum PollTab: Hashable {
+        case answers, results
+    }
+
     @State private var model: PollDetailModel
     @State private var showClosePollAlert = false
     @State private var showSelectFinalDateAlert = false
@@ -27,32 +31,38 @@ private struct PollDetailScreen: View {
     @State private var showParticipants = false
     @State private var showShareCode = false
     @State private var showEditPoll = false
+    /// The tab the viewer picked; until then, someone who can answer starts on their answers.
+    @State private var chosenTab: PollTab?
+    /// The host reopened the results to pick another day.
+    @State private var isChangingDay = false
     @Environment(\.dismiss) private var dismiss
 
     init(model: PollDetailModel) {
         _model = State(initialValue: model)
     }
 
+    private var tab: PollTab {
+        chosenTab ?? (model.myParticipant != nil && model.acceptsResponses ? .answers : .results)
+    }
+
     private var editor: AvailabilityEditor { model.editor }
     private var pollId: UUID { model.pollId }
     private var poll: Poll? { model.poll }
 
+    /// "Sat, Dec 5, 7–8:30 PM", as the results row the host tapped shows it.
     private var formattedSelectedOption: String {
         guard let option = finalTimeOption else { return "" }
+        let date = TimeOptionLabel.date(of: option, pollTimeZone: poll?.timezone, now: model.now)
+        return option.isAllDay
+            ? date
+            : String(localized: "\(date), \(TimeOptionLabel.time(of: option))", comment: "A time option's date and time")
+    }
 
-        let dateFormatter = DateFormatter()
-        dateFormatter.dateFormat = "MMMM d, yyyy"
-        let dateStr = dateFormatter.string(from: option.displayDate(pollTimeZone: poll?.timezone))
-
-        if option.isAllDay {
-            return dateStr
-        } else {
-            let timeFormatter = DateFormatter()
-            timeFormatter.dateFormat = "h:mma"
-            let startTime = timeFormatter.string(from: option.startTime)
-            let endTime = timeFormatter.string(from: option.endTime)
-            return "\(dateStr) \(startTime) - \(endTime)"
-        }
+    /// What picking does: it closes an open poll; on a closed one it only replaces the day.
+    private var pickEffect: String {
+        poll?.status == .active
+            ? String(localized: "This closes the poll to new answers.")
+            : String(localized: "Everyone in the poll sees the new day.")
     }
 
     var body: some View {
@@ -107,13 +117,18 @@ private struct PollDetailScreen: View {
         } message: {
             Text("Are you sure you want to close this poll? Once closed, participants will no longer be able to submit or modify their availability.")
         }
-        .alert("Select Final Date", isPresented: $showSelectFinalDateAlert) {
+        .alert("Pick This Day", isPresented: $showSelectFinalDateAlert) {
             Button("Cancel", role: .cancel) { }
-            Button("Confirm", role: .destructive) {
-                if let finalTimeOption { model.finalize(with: finalTimeOption) }
+            Button("Pick") {
+                if let finalTimeOption, let command = model.finalize(with: finalTimeOption) {
+                    Task {
+                        await command.value
+                        if model.actionError == nil { isChangingDay = false }
+                    }
+                }
             }
         } message: {
-            Text("Set \(formattedSelectedOption) as the final meeting time? This closes responses for the poll.")
+            Text("Pick \(formattedSelectedOption)? \(pickEffect)")
         }
         .sheet(item: $conflictOption) { option in
             CalendarConflictsView(
@@ -205,8 +220,11 @@ private struct PollDetailScreen: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
 
             if model.myParticipant != nil {
-                ToolbarItem(placement: .bottomBar) {
-                    submitButton
+                // Saving belongs to the viewer's own answers, and only while the poll takes them.
+                if tab == .answers && model.acceptsResponses {
+                    ToolbarItem(placement: .bottomBar) {
+                        submitButton
+                    }
                 }
             } else if poll.status == .active {
                 ToolbarItem(placement: .bottomBar) {
@@ -260,7 +278,7 @@ private struct PollDetailScreen: View {
     }
 
     private var submitButton: some View {
-        let title: LocalizedStringKey = editor.errorMessage == nil ? "Submit Response" : "Retry Submit"
+        let title: LocalizedStringKey = editor.errorMessage == nil ? "Save Answers" : "Retry Save"
         return Button {
             model.save()
         } label: {
@@ -289,12 +307,17 @@ private struct PollDetailScreen: View {
                 Text(error).font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
             responseFeedbackSection
-            pollInfoSection(poll)
-            finalDateSection(poll)
-            timeOptionsSection(poll)
-            commentSection
+            finalDaySection(poll)
             closedNoticeSection
-            closePollButtonSection(poll)
+            tabPickerSection
+            switch tab {
+            case .answers:
+                timeOptionsSection(poll)
+                commentSection
+            case .results:
+                resultsSection(poll)
+                closePollButtonSection(poll)
+            }
         }
         .scrollDismissesKeyboard(.immediately)
         .refreshable { await model.load(forceRefresh: true) }
@@ -302,84 +325,155 @@ private struct PollDetailScreen: View {
 
     // MARK: - Sections
 
-    /// The status pill and description under the large title, with no inset beyond the list's
-    /// margin so both line up with the title. A section header rather than a row: a row clips its
-    /// content to its rounded shape even with a clear background, cutting off the corners.
+    /// The host, place, answers and deadline under the large title, then the description, with no
+    /// inset beyond the list's margin so both line up with the title. A section header rather than
+    /// a row: a row clips its content to its rounded shape even with a clear background, cutting
+    /// off the corners.
     private func pollHeader(_ poll: Poll) -> some View {
         Section {
         } header: {
-            VStack(alignment: .leading, spacing: 12) {
-                StatusBadge(status: poll.status)
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(spacing: 8) {
+                    StatusBadge(status: poll.status)
+                    if poll.status == .active, model.deadlineStatus == .closingSoon {
+                        Text("Closes soon")
+                            .font(.mfCaption)
+                            .fontWeight(.semibold)
+                            .foregroundStyle(Color.mfInk)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 2)
+                            .background(Color.mfWarnBg, in: Capsule())
+                    }
+                }
+                Text(metaLine(poll))
+                    .font(.mfSubheadline)
+                    // A fixed color: the hierarchical `.secondary` would resolve against the
+                    // header's own secondary style and come out a step lighter.
+                    .foregroundStyle(Color.mfMuted)
                 if let description = poll.description, !description.isEmpty {
                     Text(description)
                         .font(.mfBody)
-                        // A fixed color: the hierarchical `.secondary` would resolve against the
-                        // header's own secondary style and come out a step lighter.
                         .foregroundStyle(Color.mfMuted)
                 }
             }
+            .textCase(nil)
             .frame(maxWidth: .infinity, alignment: .leading)
             .listRowInsets(EdgeInsets())
         }
     }
 
-    private func pollInfoSection(_ poll: Poll) -> some View {
-        Section {
-            if let location = poll.location {
-                Label(location, systemImage: "mappin")
-                    .font(.mfSubheadline)
-            }
-            if let closesAt = poll.closesAt {
-                let isPastDue = model.deadlineStatus == .pastDue
-                let isClosingSoon = model.deadlineStatus == .closingSoon
-
-                HStack {
-                    Label("Response deadline", systemImage: isPastDue ? "exclamationmark.triangle.fill" : "calendar")
-                        .font(.mfSubheadline)
-                    Spacer()
-                    Text(closesAt, style: .date)
-                        .font(.mfSubheadline)
-                        .foregroundStyle(isPastDue ? Color.mfDanger : (isClosingSoon ? Color.mfInk : Color.mfMuted))
-                }
-                if isPastDue {
-                    Text("Past due")
-                        .font(.mfCaption)
-                        .foregroundStyle(Color.mfDanger)
-                } else if isClosingSoon {
-                    Text("Closes soon!")
-                        .font(.mfCaption)
-                        .fontWeight(.semibold)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(Color.mfWarnBg, in: Capsule())
-                }
-            }
-        }
+    /// "You host · Dana's house · 7 of 9 answered · closes Fri, Jan 9".
+    private func metaLine(_ poll: Poll) -> String {
+        let host = model.participants.first { $0.userId == poll.creatorId }
+        let closes = poll.status == .active ? poll.closesAt : nil
+        return [
+            model.isCreator ? String(localized: "You host") : host.map { String(localized: "Hosted by \($0.displayName)") },
+            poll.location,
+            model.participants.isEmpty ? nil : PollResultsText.answeredLabel(model.participants),
+            closes.map { closes in
+                // A due date's deadline is the start of the next day, so name the day its last moment falls on.
+                let zone = TimeZone(identifier: poll.timezone) ?? .gmt
+                let date = CalendarDay.dueDate(for: closes, in: zone).pickerDate()
+                    .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                return model.deadlineStatus == .pastDue ? String(localized: "closed \(date)") : String(localized: "closes \(date)")
+            },
+        ]
+        .compactMap { $0 }
+        .joined(separator: " · ")
     }
 
+    /// "It's set" and what to do with the day, until the host reopens the results to change it.
     @ViewBuilder
-    private func finalDateSection(_ poll: Poll) -> some View {
-        if let event = model.finalEvent {
+    private func finalDaySection(_ poll: Poll) -> some View {
+        if let event = model.finalEvent, !isChangingDay {
             Section {
-                FinalDateDisplay(
-                    event: event,
+                FinalDayCard(event: event, summary: model.finalOption.map { model.responseSummary(for: $0.id) }, now: model.now)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+            }
+            Section {
+                AddToCalendarButton(
                     addState: model.calendarAdd,
                     onAdd: { model.addFinalTimeToCalendar() },
                     onAcknowledgeAdd: model.acknowledgeCalendarAdd
                 )
+                if model.canPickDay {
+                    Button("Change the day", systemImage: "calendar") {
+                        isChangingDay = true
+                        chosenTab = .results
+                    }
+                    .disabled(!model.canMutatePoll)
+                }
+            } footer: {
+                Text("Everyone in the poll sees the day picked when they open it.")
             }
-        } else if model.isCreator && poll.status == .closed {
+        }
+    }
+
+    /// Leaving the results also leaves a day change, so the "It's set" card comes back.
+    private func selectTab(_ tab: PollTab) {
+        chosenTab = tab
+        if tab == .answers { isChangingDay = false }
+    }
+
+    /// The two views of the poll: the viewer's own answers, and everyone's results.
+    private var tabPickerSection: some View {
+        Section {
+            // A closure, not the `selectTab` method itself: Swift 6.3 crashes building the thunk for
+            // a method reference here.
+            Picker("Poll views", selection: Binding(get: { tab }, set: { selectTab($0) })) {
+                Text("Your answers").tag(PollTab.answers)
+                Text("Results").tag(PollTab.results)
+            }
+            .pickerStyle(.segmented)
+            .listRowInsets(EdgeInsets())
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    /// Every option, best first. The best day stands out in marigold; the host picks the day here.
+    @ViewBuilder
+    private func resultsSection(_ poll: Poll) -> some View {
+        let canPick = model.canPickDay && (model.finalEvent == nil || isChangingDay)
+        if isChangingDay {
             Section {
-                FinalDateSelectionView(
-                    sortedTimeOptions: model.rankedTimeOptions,
+                Button("Keep It") { isChangingDay = false }
+            } footer: {
+                Text("Pick a new day below to replace the one picked.")
+            }
+        }
+        let ranked = model.rankedTimeOptions
+        let bestId = model.bestOptionId
+        ForEach(Array(ranked.enumerated()), id: \.element.id) { index, option in
+            let isBest = option.id == bestId
+            Section {
+                PollResultRow(
+                    option: option,
                     pollTimeZone: poll.timezone,
-                    isSelectingFinalDate: model.isSelectingFinalDate || !model.canMutatePoll,
-                    responsesForOption: model.responseSummary(for:),
-                    onSelectOption: { option in
+                    now: model.now,
+                    summary: model.responseSummary(for: option.id),
+                    isBest: isBest,
+                    yesNames: isBest ? model.yesNames(for: option.id) : [],
+                    onPick: canPick ? {
                         finalTimeOption = option
                         showSelectFinalDateAlert = true
-                    }
+                    } : nil,
+                    isPickDisabled: !model.canMutatePoll,
+                    onShowResponses: { selectedTimeOption = option }
                 )
+                .listRowBackground(
+                    RoundedRectangle(cornerRadius: MeetfulRadius.card)
+                        .fill(Color.mfCard)
+                        .strokeBorder(isBest ? Color.mfMarigold : Color.clear, lineWidth: 2)
+                )
+            } header: {
+                if index == 0 { Text("Best first") }
+            } footer: {
+                // Nudging people to answer only helps while the poll still takes answers.
+                if index == ranked.count - 1, model.acceptsResponses,
+                   let waiting = PollResultsText.waitingLine(model.participants) {
+                    Text(waiting)
+                }
             }
         }
     }
@@ -450,7 +544,7 @@ private struct PollDetailScreen: View {
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text("Add a comment (optional)")
+                        Text("Note for the group (optional)")
                             .font(.mfSubheadline)
                             .foregroundStyle(Color.mfMuted)
                         Spacer()
@@ -459,7 +553,7 @@ private struct PollDetailScreen: View {
                             .foregroundStyle(Color.mfMuted)
                     }
                     TextField(
-                        "e.g., I'm flexible on timing, or I can only attend virtually...",
+                        "I can bring snacks",
                         text: Binding(get: { editor.comment }, set: { model.updateComment($0) }),
                         axis: .vertical
                     )
@@ -475,10 +569,11 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// The submit button lives in the toolbar; this explains why it stays disabled.
+    /// Why a participant's answers can no longer be saved. Once a day is picked, the "It's set"
+    /// card says so instead.
     @ViewBuilder
     private var closedNoticeSection: some View {
-        if model.myParticipant != nil && !model.acceptsResponses {
+        if model.myParticipant != nil && !model.acceptsResponses && model.finalEvent == nil {
             Section {
                 Text("This poll is closed. Your draft is retained.").font(.mfCaption).foregroundStyle(Color.mfMuted)
             }
@@ -513,7 +608,7 @@ private struct PollDetailScreen: View {
                 Button(action: { showClosePollAlert = true }) {
                     HStack {
                         Spacer()
-                        Text("Close Poll")
+                        Text("Close Poll Without Picking a Day")
                             .foregroundStyle(Color.mfDanger)
                         Spacer()
                     }
@@ -564,10 +659,10 @@ struct ParticipantRow: View {
     }
 }
 
-// MARK: - FinalDateDisplay
+// MARK: - AddToCalendarButton
 
-struct FinalDateDisplay: View {
-    let event: DeviceCalendarEvent
+/// Adds the day picked to the device calendar, after a confirmation, and reports how it went.
+struct AddToCalendarButton: View {
     let addState: CalendarAddState
     let onAdd: () -> Void
     let onAcknowledgeAdd: () -> Void
@@ -579,50 +674,10 @@ struct FinalDateDisplay: View {
     }
 
     var body: some View {
-        VStack(spacing: 12) {
-            HStack {
-                Text("Final Meeting Time Selected")
-                    .font(.mfHeading)
-
-                Spacer()
-
-                Button(action: { showAddToCalendarAlert = true }) {
-                    HStack(spacing: 4) {
-                        Image(systemName: "calendar.badge.plus")
-                        Text("Add to Calendar")
-                    }
-                    .font(.mfSubheadline)
-                    .fontWeight(.medium)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Color.mfPine)
-                    .foregroundStyle(Color.mfOnPine)
-                    .clipShape(RoundedRectangle(cornerRadius: MeetfulRadius.button))
-                }
-                .disabled(addState == .adding)
-            }
-
-            // The day picked: pine, with the marigold dot for the day that works.
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 10) {
-                    Circle()
-                        .fill(Color.mfMarigold)
-                        .frame(width: 10, height: 10)
-                        .accessibilityHidden(true)
-                    Text(event.allDayDate?.pickerDate() ?? event.start, style: .date)
-                        .font(.mfTitle)
-                }
-
-                if event.allDayDate == nil {
-                    Text("\(event.start, style: .time) - \(event.end, style: .time)")
-                        .font(.mfBody)
-                }
-            }
-            .foregroundStyle(Color.mfOnPine)
-            .padding(20)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.mfPine, in: RoundedRectangle(cornerRadius: MeetfulRadius.card))
+        Button("Add it to your calendar", systemImage: "calendar.badge.plus") {
+            showAddToCalendarAlert = true
         }
+        .disabled(addState == .adding)
         .alert("Add to Calendar", isPresented: $showAddToCalendarAlert) {
             Button("Add Event", role: nil, action: onAdd)
             Button("Cancel", role: .cancel) {}
@@ -648,108 +703,21 @@ struct FinalDateDisplay: View {
     }
 }
 
-// MARK: - FinalDateSelectionView
-
-struct FinalDateSelectionView: View {
-    let sortedTimeOptions: [PollTimeOption]
-    let pollTimeZone: String
-    let isSelectingFinalDate: Bool
-    let responsesForOption: (UUID) -> ResponseSummary
-    let onSelectOption: (PollTimeOption) -> Void
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text("Select Final Meeting Time")
-                .font(.mfHeading)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            Text("Choose the best time based on availability:")
-                .font(.mfSubheadline)
-                .foregroundStyle(Color.mfMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            ForEach(sortedTimeOptions) { option in
-                Button {
-                    onSelectOption(option)
-                } label: {
-                    FinalDateOptionRow(
-                        option: option,
-                        pollTimeZone: pollTimeZone,
-                        stats: responsesForOption(option.id)
-                    )
-                }
-                .buttonStyle(.plain)
-                .disabled(isSelectingFinalDate)
-            }
-        }
-    }
-}
-
-// MARK: - FinalDateOptionRow
-
-struct FinalDateOptionRow: View {
-    let option: PollTimeOption
-    let pollTimeZone: String
-    let stats: ResponseSummary
-
-    var body: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(option.displayDate(pollTimeZone: pollTimeZone), style: .date)
-                    .font(.mfHeading)
-                    .foregroundStyle(Color.mfInk)
-
-                if option.isAllDay {
-                    Text("All day")
-                        .font(.mfSubheadline)
-                        .foregroundStyle(Color.mfMuted)
-                } else {
-                    Text("\(option.startTime, style: .time) - \(option.endTime, style: .time)")
-                        .font(.mfSubheadline)
-                        .foregroundStyle(Color.mfMuted)
-                }
-            }
-
-            Spacer()
-
-            HStack(spacing: 8) {
-                ResponseCount(count: stats.available, outcome: .answered(.available))
-                ResponseCount(count: stats.maybe, outcome: .answered(.maybe))
-                ResponseCount(count: stats.unavailable, outcome: .answered(.unavailable))
-                ResponseCount(count: stats.noResponse, outcome: .noResponse)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(stats.tallyLabel)
-
-            Image(systemName: "chevron.right")
-                .foregroundStyle(.tertiary)
-        }
-        .padding(.vertical, 8)
-    }
-}
-
 // MARK: - ResponseCount
 
-/// A count, or an answer's icon, in that answer's color. No response is a dashed outline.
+/// An answer's icon in that answer's color. No response is a dashed outline.
 struct ResponseCount: View {
-    private let label: Text
     let outcome: ResponseOutcome
 
     @ScaledMetric(relativeTo: .caption) private var diameter = 24.0
 
-    init(count: Int, outcome: ResponseOutcome) {
-        self.label = Text("\(count)").font(.mfCaption).fontWeight(.semibold)
-        self.outcome = outcome
-    }
-
-    /// The outcome's own icon in place of a count.
     init(iconFor outcome: ResponseOutcome) {
-        self.label = Text(Image(systemName: outcome.symbolName)).font(.caption2.weight(.bold))
         self.outcome = outcome
     }
 
     var body: some View {
-        label
+        Text(Image(systemName: outcome.symbolName))
+            .font(.caption2.weight(.bold))
             .padding(.horizontal, 4)
             .frame(minWidth: diameter, minHeight: diameter)
             .foregroundStyle(foreground)

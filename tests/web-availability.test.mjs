@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { participantRow, pollRow, timeOptionRow } from './helpers/web-rows.mjs';
@@ -88,7 +88,7 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
         }[args.path];
         return { contents, loader: 'js', resolveDir: join(root, 'apps/web') };
       });
-      b.onLoad({ filter: /\.svelte$/ }, async args => ({ contents: compile(await readFile(args.path, 'utf8'), { filename: args.path, generate: 'server' }).js.code, loader: 'js', resolveDir: join(root, 'apps/web') }));
+      b.onLoad({ filter: /\.svelte$/ }, async args => ({ contents: compile(await readFile(args.path, 'utf8'), { filename: args.path, generate: 'server' }).js.code, loader: 'js', resolveDir: dirname(args.path) }));
     } }]
   });
   const actual = await import(pathToFileURL(output));
@@ -439,8 +439,11 @@ test('closed/expired poll hides response controls and load failure offers a retr
     actual.currentPoll.set(closed);
     const html = actual.render(actual.Page).body;
     assert.doesNotMatch(html, /class="response available/);
-    assert.doesNotMatch(html, /Save Responses/);
+    assert.doesNotMatch(html, /Save answers/);
     assert.match(html, /no longer accepting responses/);
+    // A member who can no longer answer starts on the results.
+    assert.match(html, /aria-selected="true"[^>]*>Results</);
+    assert.match(html, /Best first/);
   }
   primePage(editor);
   actual.availabilityLoadError.set('Could not load your saved responses. Retry before editing.');
@@ -453,7 +456,7 @@ test('closed/expired poll hides response controls and load failure offers a retr
   assert.match(stale, /Displayed results may be out of date/);
   assert.match(stale, /Retry refreshing poll/);
   assert.doesNotMatch(stale, /class="response available/);
-  assert.doesNotMatch(stale, /Save Responses/);
+  assert.doesNotMatch(stale, /Save answers/);
 });
 
 test('failed conflict reload keeps the conflict and cannot send an unsafe retry', async t => {
@@ -623,18 +626,19 @@ test('UUID invitation is cleared on account change and not offered on transport 
 
 });
 
-test('the owner sees Edit Poll in the header while members and guests do not', async t => {
+test('the owner sees Edit poll in the header while members and guests do not', async t => {
   const { actual, state, primePage } = await fixture(t, { member: true });
   primePage(actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability }));
   const ownerHtml = actual.render(actual.Page).body;
   const header = ownerHtml.slice(ownerHtml.indexOf('<header'), ownerHtml.indexOf('</header>'));
-  assert.match(header, /Edit Poll/);
-  assert.ok(ownerHtml.indexOf('Edit Poll') < ownerHtml.indexOf('share-section'));
+  assert.match(header, />Edit poll</);
+  assert.match(header, />Share</, 'Sharing moves into the header');
+  assert.doesNotMatch(ownerHtml, /share-section/);
   actual.user.set({ id: '99999999-9999-4999-8999-999999999999' });
   actual.currentPoll.set(poll); actual.currentPollParticipants.set([state.participant]);
-  assert.doesNotMatch(actual.render(actual.Page).body, />Edit Poll</);
+  assert.doesNotMatch(actual.render(actual.Page).body, />Edit poll</);
   actual.user.set(null); actual.currentPoll.set(poll);
-  assert.doesNotMatch(actual.render(actual.Page).body, />Edit Poll</);
+  assert.doesNotMatch(actual.render(actual.Page).body, />Edit poll</);
 });
 
 test('member leave names the membership and accepts a repeated leave', async t => {

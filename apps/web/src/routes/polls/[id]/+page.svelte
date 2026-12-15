@@ -1,8 +1,12 @@
 <script lang="ts">
-	import { onMount, onDestroy } from 'svelte';
+	import { onMount, onDestroy, tick } from 'svelte';
+	import type { Snapshot } from './$types';
 	import EditPoll from '$lib/components/EditPoll.svelte';
 	import TimeOptionRow from '$lib/components/TimeOptionRow.svelte';
 	import PollParticipants from '$lib/components/PollParticipants.svelte';
+	import PollResults from '$lib/components/PollResults.svelte';
+	import PollShare from '$lib/components/PollShare.svelte';
+	import FinalDay from '$lib/components/FinalDay.svelte';
 	import type { Poll } from '$lib/supabase';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
@@ -31,11 +35,14 @@
 	import { calendarEnabled, calendarConflicts, calendarUnchecked, calendarCoverage, calendarLoading, calendarStatusError, checkCalendarConflicts } from '$lib/stores/calendar';
 	import type { AvailabilityStatus } from '$lib/supabase';
 	import { createAvailabilityEditor } from '$lib/availability-editor';
-	import { rankTimeOptions, responseSummaries, tallyLabel } from '$lib/response-summary';
+	import { rankTimeOptions, responseSummaries } from '$lib/response-summary';
+	import { answeredLabel, participantName, waitingLine, yesNamesByOption } from '$lib/poll-results';
 	import { createPollPageSession } from '$lib/poll-page-session';
 	import { generateICS, downloadICS, generateGoogleCalendarUrl } from '$lib/calendar-utils';
-	import { joinFailureMessage, joinPath } from '$lib/join-by-code';
-	import { allDayDate, formatCalendarDate } from '$lib/date-time';
+	import { joinFailureMessage } from '$lib/join-by-code';
+	import { pollLink } from '$lib/poll-flow';
+	import { allDayDate, calendarDate, currentZone, formatCalendarDate } from '$lib/date-time';
+	import { optionDateLabel, optionTimeLabel } from '$lib/time-option-labels';
 
 	// Native share links use uppercase UUIDs; Postgres returns lowercase UUID strings.
 	const pollId = $derived(($page.params.id as string).toLowerCase());
@@ -66,26 +73,68 @@
 	let now = $state(Date.now());
 	let clockTimer: ReturnType<typeof setInterval>;
 	let mounted = $state(false);
-	const pollAcceptsResponses = $derived(
-		$currentPoll?.status === 'active' && (!$currentPoll.closes_at || new Date($currentPoll.closes_at).getTime() > now)
-	);
+	const closesAt = $derived($currentPoll?.closes_at ? Date.parse($currentPoll.closes_at) : null);
+	const pollAcceptsResponses = $derived($currentPoll?.status === 'active' && (closesAt === null || closesAt > now));
 	const canRespond = $derived(!!myParticipant && pollAcceptsResponses && !!$editor.snapshot && !$availabilityLoadError && !$pollRefreshError);
 
 	const MAX_COMMENT_LENGTH = 500;
 
-	// Copy button states
-	let codeCopied = $state(false);
-	let linkCopied = $state(false);
+	let linkStatus = $state('');
+	let shareDialog: HTMLDialogElement | undefined = $state();
+	// The share card, and the QR code it draws, load only once someone opens Share.
+	let shareOpen = $state(false);
 
 	// Final date selection
 	let selectingFinalDate = $state(false);
+	// The host reopened the results to pick another day.
+	let changingDay = $state(false);
 
-	// Add to calendar dropdown
-	let showCalendarDropdown = $state(false);
+	// Someone who can answer starts on their answers; everyone else starts on the results.
+	type PollTab = 'answers' | 'results';
+	let chosenTab = $state<PollTab | null>(null);
+	const tab = $derived<PollTab>(chosenTab ?? (myParticipant && pollAcceptsResponses ? 'answers' : 'results'));
 
 	// Each option's answers counted against the whole roster; null until responses load.
 	const summaries = $derived(responseSummaries($currentPollTimeOptions, $currentPollParticipants, $currentPollResponses));
 	const sortedTimeOptions = $derived(rankTimeOptions($currentPollTimeOptions, summaries));
+	const dayPicked = $derived(!!($currentPoll?.selected_start_time && $currentPoll.selected_end_time));
+	// The host picks the day, or another, while the poll is open or closed.
+	const hostCanPick = $derived(isCreator && ($currentPoll?.status === 'active' || $currentPoll?.status === 'closed'));
+	const canPick = $derived(hostCanPick && (!dayPicked || changingDay));
+	// Nudging people to answer only helps while the poll still takes answers.
+	const waiting = $derived(pollAcceptsResponses ? waitingLine($currentPollParticipants) : null);
+
+	// Who said yes to each option, for the faces on the best day.
+	const yesNames = $derived(yesNamesByOption($currentPollParticipants, $currentPollResponses ?? []));
+
+	// The tab and a day change survive a visit to an option's responses and back.
+	export const snapshot: Snapshot<{ tab: PollTab | null; changingDay: boolean }> = {
+		capture: () => ({ tab: chosenTab, changingDay }),
+		restore: value => {
+			chosenTab = value.tab;
+			changingDay = value.changingDay;
+		}
+	};
+
+	// "You host · Dana's house · 7 of 9 answered · closes Fri, Jan 9".
+	const metaLine = $derived.by(() => {
+		const poll = $currentPoll;
+		if (!poll) return '';
+		const host = $currentPollParticipants.find(participant => participant.user_id === poll.creator_id);
+		// Once a day is picked or the poll is closed, the deadline no longer matters.
+		const closes = closesAt !== null && poll.status === 'active' ? closesAt : null;
+		// A due date's deadline is the start of the next day, so name the day its last moment falls on.
+		const closesLabel = closes === null ? null
+			: formatCalendarDate(calendarDate(new Date(closes - 1000), poll.timezone), { weekday: 'short', month: 'short', day: 'numeric' });
+		return [
+			isCreator ? 'You host' : host ? `Hosted by ${participantName(host)}` : null,
+			poll.location,
+			$currentPollParticipants.length > 0 ? answeredLabel($currentPollParticipants) : null,
+			closes !== null ? `${closes <= now ? 'closed' : 'closes'} ${closesLabel}` : null
+		].filter(Boolean).join(' · ');
+	});
+	const closingSoon = $derived($currentPoll?.status === 'active' && closesAt !== null
+		&& closesAt > now && closesAt - now < 24 * 60 * 60 * 1000);
 
 	onMount(() => {
 		detail = ownPollDetail();
@@ -97,7 +146,7 @@
 			pageSession.invalidate();
 			joiningPoll = false; joinError = ''; anonymousName = ''; commentError = '';
 			leavingPoll = false; leaveError = '';
-			selectingFinalDate = false; showCalendarDropdown = false; editingPoll = null;
+			selectingFinalDate = false; changingDay = false; chosenTab = null; editingPoll = null;
 		});
 		mounted = true;
 		clockTimer = setInterval(() => { now = Date.now(); }, 1000);
@@ -116,6 +165,8 @@
 		if (mounted && pollId) {
 			pageSession.activate();
 			editingPoll = null;
+			chosenTab = null;
+			changingDay = false;
 			joiningPoll = false;
 			joinError = '';
 			leavingPoll = false;
@@ -160,21 +211,6 @@
 	const sameInstant = (a: string | null | undefined, b: string) => !!a && new Date(a).getTime() === new Date(b).getTime();
 	const selectedOption = $derived($currentPollTimeOptions.find(option =>
 		sameInstant($currentPoll?.selected_start_time, option.start_time) && sameInstant($currentPoll?.selected_end_time, option.end_time)));
-
-	function formatDateTime(isoString: string, option?: { start_time: string; is_all_day: boolean }) {
-		const date = new Date(isoString);
-		return {
-			date: formatOptionDate(option ?? { start_time: isoString, is_all_day: false }, {
-				weekday: 'short',
-				month: 'short',
-				day: 'numeric'
-			}),
-			time: date.toLocaleTimeString('en-US', {
-				hour: 'numeric',
-				minute: '2-digit'
-			})
-		};
-	}
 
 	async function handleJoinPoll() {
 		if (!$user && !anonymousName.trim()) {
@@ -260,54 +296,80 @@
 		}
 	}
 
-	function copyShareCode() {
-		navigator.clipboard.writeText($currentPoll?.share_code || '');
-		codeCopied = true;
-		setTimeout(() => {
-			codeCopied = false;
-		}, 2000);
-	}
-
 	// Code links include a title preview before joining; UUID links also offer a join action.
 	const shareLink = $derived(
-		typeof window !== 'undefined' && $currentPoll ? window.location.origin + joinPath($currentPoll.share_code) : ''
+		typeof window !== 'undefined' && $currentPoll ? pollLink(window.location.origin, $currentPoll.share_code) : ''
 	);
 
-	function copyShareLink() {
-		navigator.clipboard.writeText(shareLink);
-		linkCopied = true;
-		setTimeout(() => {
-			linkCopied = false;
-		}, 2000);
+	function openShare() {
+		shareOpen = true;
+		shareDialog?.showModal();
 	}
 
-	async function selectFinalDate(timeOption: typeof $currentPollTimeOptions[0]) {
-		// Format the date for display
-		const startDate = new Date(timeOption.start_time);
-		const endDate = new Date(timeOption.end_time);
+	// Leaving the results also leaves a day change, so the "It's set" card comes back.
+	function selectTab(next: PollTab) {
+		chosenTab = next;
+		if (next === 'answers') changingDay = false;
+	}
 
-		const dateStr = formatOptionDate(timeOption, {
-			month: 'long',
-			day: 'numeric',
-			year: 'numeric'
-		});
+	function showResponses(option: { id: string }) {
+		goto(`/polls/${pollId}/times/${option.id}`);
+	}
 
-		let dateTimeStr;
-		if (timeOption.is_all_day) {
-			dateTimeStr = dateStr;
-		} else {
-			const startTime = startDate.toLocaleTimeString('en-US', {
-				hour: 'numeric',
-				minute: '2-digit'
-			});
-			const endTime = endDate.toLocaleTimeString('en-US', {
-				hour: 'numeric',
-				minute: '2-digit'
-			});
-			dateTimeStr = `${dateStr} ${startTime} - ${endTime}`;
+	async function copyShareLink() {
+		try {
+			await navigator.clipboard.writeText(shareLink);
+			linkStatus = 'Link copied.';
+		} catch {
+			linkStatus = 'Copying is not available here. Open Share to copy the link.';
 		}
+	}
 
-		if (!confirm(`Set ${dateTimeStr} as the final meeting time? All participants will be notified.`)) {
+	// Arrow keys move between the two tabs, as in any tab list.
+	function tabKeydown(event: KeyboardEvent) {
+		if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+		event.preventDefault();
+		selectTab(tab === 'answers' ? 'results' : 'answers');
+		document.getElementById(`tab-${tab}`)?.focus();
+	}
+
+	// The button that started the change goes away with the card, so focus moves to the results.
+	async function changeDay() {
+		changingDay = true;
+		chosenTab = 'results';
+		await tick();
+		document.getElementById('tab-results')?.focus();
+	}
+
+	async function keepDay() {
+		changingDay = false;
+		await tick();
+		document.getElementById('change-day')?.focus();
+	}
+
+	// The day picked, for the "It's set" card: the date tile, the long date, and the time and place.
+	const finalDay = $derived.by(() => {
+		const poll = $currentPoll;
+		if (!dayPicked || !poll?.selected_start_time || !poll.selected_end_time) return null;
+		const option = { start_time: poll.selected_start_time, end_time: poll.selected_end_time, is_all_day: selectedOption?.is_all_day ?? false };
+		const time = optionTimeLabel(option, currentZone());
+		const year = formatOptionDate(option, { year: 'numeric' });
+		const otherYear = year !== String(new Date(now).getFullYear());
+		return {
+			month: formatOptionDate(option, { month: 'short' }).toUpperCase(),
+			day: formatOptionDate(option, { day: 'numeric' }),
+			dateLabel: formatOptionDate(option, { weekday: 'long', month: 'long', day: 'numeric', ...(otherYear ? { year: 'numeric' } : {}) }),
+			detail: [time, poll.location].filter(Boolean).join(' · ')
+		};
+	});
+
+	async function selectFinalDate(timeOption: typeof $currentPollTimeOptions[0]) {
+		// "Sat, Dec 5, 7–8:30 PM", as the results row the host tapped shows it.
+		const zone = currentZone();
+		const date = optionDateLabel(timeOption, $currentPoll?.timezone ?? zone, new Date(now), zone);
+		const label = timeOption.is_all_day ? date : `${date}, ${optionTimeLabel(timeOption, zone)}`;
+		const effect = $currentPoll?.status === 'active' ? 'This closes the poll to new answers.' : 'Everyone in the poll sees the new day.';
+		if (!confirm(`Pick ${label}? ${effect}`)) {
 			return;
 		}
 
@@ -315,8 +377,9 @@
 		selectingFinalDate = true;
 		try {
 			await setSelectedFinalDate(pollId, timeOption.id);
+			if (isCurrent()) changingDay = false;
 		} catch (err) {
-			if (isCurrent()) alert('Failed to set final date. Please try again.');
+			if (isCurrent()) alert('The day could not be picked. Try again.');
 		} finally {
 			if (isCurrent()) selectingFinalDate = false;
 		}
@@ -337,7 +400,6 @@
 
 		const filename = `${$currentPoll.title.replace(/[^a-z0-9]/gi, '_').toLowerCase()}.ics`;
 		downloadICS(icsContent, filename);
-		showCalendarDropdown = false;
 	}
 
 	function addToGoogleCalendar() {
@@ -354,7 +416,6 @@
 		});
 
 		window.open(url, '_blank');
-		showCalendarDropdown = false;
 	}
 </script>
 
@@ -380,7 +441,7 @@
 	</div>
 {/snippet}
 
-<div class="poll-detail">
+<div class="poll-detail" class:has-save-bar={canRespond && tab === 'answers'}>
 	{#if $calendarStatusError}
 		<p role="status">{$calendarStatusError}</p>
 		{#if $calendarUnchecked.size > 0}
@@ -400,7 +461,7 @@
 	{:else if !$currentPoll}
 		<div class="not-found">
 			<h1>Poll not found</h1>
-			<a href="/polls">Back to Polls</a>
+			<a href="/polls">Back to your polls</a>
 		</div>
 	{:else}
 		{#if $pollRefreshError}
@@ -408,154 +469,66 @@
 			<button class="btn secondary" onclick={() => detail?.refresh()}>Retry refreshing poll</button>
 		{/if}
 		<header>
-			<a href="/polls" class="back-link">&larr; Back to Polls</a>
-			<div class="poll-header">
-				<div>
-					<h1>{$currentPoll.title}</h1>
-					<span class="status-badge status-{$currentPoll.status}">{$currentPoll.status}</span>
+			<div class="top-bar">
+				<a href="/polls" class="back-link">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>
+					Your polls
+				</a>
+				<div class="header-actions">
+					<!-- A picked day closes the poll, and a closed poll's link opens only for people already in it. -->
+					{#if $currentPoll.status === 'active'}
+						<button class="btn quiet" onclick={openShare}>Share</button>
+					{/if}
+					{#if isCreator}
+						<button class="btn quiet edit-poll" onclick={() => { editingPoll = $currentPoll; }} disabled={savingResponses || joiningPoll || selectingFinalDate}>Edit poll</button>
+					{/if}
 				</div>
-				{#if isCreator}
-					<button class="btn secondary edit-poll" onclick={() => { editingPoll = $currentPoll; }} disabled={savingResponses || joiningPoll || selectingFinalDate}>Edit Poll</button>
-				{/if}
 			</div>
+			<h1>{$currentPoll.title}</h1>
+			<p class="meta">
+				{metaLine}
+				{#if $currentPoll.status !== 'active' && !dayPicked}
+					<span class="status-badge status-{$currentPoll.status}">{$currentPoll.status}</span>
+				{:else if closingSoon}
+					<span class="status-badge closing-soon">Closes soon</span>
+				{/if}
+			</p>
 			{#if $currentPoll.description}
 				<p class="description">{$currentPoll.description}</p>
 			{/if}
-			{#if $currentPoll.location}
-				<p class="location">Location: {$currentPoll.location}</p>
-			{/if}
-			{#if $currentPoll.closes_at}
-				{@const dueDate = new Date($currentPoll.closes_at)}
-				{@const isPastDue = dueDate < new Date()}
-				{@const isClosingSoon = !isPastDue && dueDate.getTime() - Date.now() < 24 * 60 * 60 * 1000}
-				<p class="due-date {isPastDue ? 'past-due' : ''} {isClosingSoon ? 'closing-soon' : ''}">
-					Response deadline: {dueDate.toLocaleDateString('en-US', {
-						weekday: 'short',
-						month: 'short',
-						day: 'numeric',
-						year: 'numeric'
-					})}
-					{#if isPastDue}
-						(Past due)
-					{:else if isClosingSoon}
-						(Closes soon!)
-					{/if}
-				</p>
-			{/if}
 		</header>
-
 		{#if editingPoll && isCreator && editingPoll.id === $currentPoll.id}
 			{#key `${pollId}:${$sessionIdentity.generation}`}
 				<EditPoll poll={editingPoll} onClose={() => { editingPoll = null; }} />
 			{/key}
 		{/if}
-
-		{#if $currentPoll.status === 'active'}
-			<div class="share-section">
-				<p>Share this poll with participants:</p>
-				<div class="share-code-display">
-					<div class="share-code-label">Share Code:</div>
-					<div class="share-code-value">{$currentPoll.share_code}</div>
-					<button class="btn secondary" onclick={copyShareCode}>
-						{#if codeCopied}
-							✓ Copied!
-						{:else}
-							Copy Code
-						{/if}
-					</button>
-				</div>
-				<div class="share-row">
-					<input type="text" readonly value={shareLink} />
-					<button class="btn secondary" onclick={copyShareLink}>
-						{#if linkCopied}
-							✓ Copied!
-						{:else}
-							Copy Link
-						{/if}
-					</button>
-				</div>
-			</div>
-		{/if}
-
 		{#if !myParticipant && pollAcceptsResponses}
 			{@render joinPrompt()}
 		{/if}
-
-		{#if $currentPoll.selected_start_time && $currentPoll.selected_end_time}
-			{@const selectedFormatted = formatDateTime($currentPoll.selected_start_time, selectedOption)}
-			{@const selectedEndFormatted = formatDateTime($currentPoll.selected_end_time)}
-			<div class="final-date-display">
-				<div class="final-date-header">
-					<h2>Final Meeting Time Selected</h2>
-					<div class="calendar-dropdown-container">
-						<button class="btn primary add-to-calendar-btn" onclick={() => (showCalendarDropdown = !showCalendarDropdown)}>
-							📅 Add to Calendar
-						</button>
-						{#if showCalendarDropdown}
-							<div class="calendar-dropdown">
-								<button class="calendar-option" onclick={addToGoogleCalendar}>
-									<span class="option-icon">🌐</span>
-									<span>Google Calendar</span>
-								</button>
-								<button class="calendar-option" onclick={addToCalendarICS}>
-									<span class="option-icon">📱</span>
-									<span>Apple/Outlook Calendar</span>
-								</button>
-							</div>
-						{/if}
-					</div>
-				</div>
-				<div class="final-date-card">
-					<div class="final-date-info">
-						<div class="date">{selectedFormatted.date}</div>
-						<div class="time">{selectedOption?.is_all_day ? 'All day' : `${selectedFormatted.time} - ${selectedEndFormatted.time}`}</div>
-					</div>
-				</div>
-			</div>
-		{:else if isCreator && $currentPoll.status === 'closed'}
-			<div class="final-date-selection">
-				<h2>Select Final Meeting Time</h2>
-				<p class="selection-prompt">Choose the best time based on availability:</p>
-				<div class="time-options-list">
-					{#each sortedTimeOptions as option}
-						{@const formatted = formatDateTime(option.start_time, option)}
-						{@const endFormatted = formatDateTime(option.end_time)}
-						{@const stats = summaries?.get(option.id)}
-
-						<div class="time-option-card selectable">
-							<div class="time-info">
-								<div class="date">{formatted.date}</div>
-								<div class="time">
-									{#if option.is_all_day}
-										All day
-									{:else}
-										{formatted.time} - {endFormatted.time}
-									{/if}
-								</div>
-							</div>
-
-							{#if stats}
-								<div class="response-stats" role="img" aria-label={tallyLabel(stats)}>
-									<span class="stat available" title="Available">{stats.available}</span>
-									<span class="stat maybe" title="Maybe">{stats.maybe}</span>
-									<span class="stat unavailable" title="Unavailable">{stats.unavailable}</span>
-									<span class="stat no_response" title="No response">{stats.noResponse}</span>
-								</div>
-							{/if}
-
-							<button class="select-btn" onclick={() => selectFinalDate(option)} disabled={selectingFinalDate}>
-								{selectingFinalDate ? 'Selecting...' : 'Select'}
-							</button>
-						</div>
-					{/each}
-				</div>
-			</div>
+		{#if finalDay && !changingDay}
+			<FinalDay
+				{...finalDay}
+				summary={selectedOption ? summaries?.get(selectedOption.id) ?? null : null}
+				onaddgoogle={addToGoogleCalendar}
+				onaddics={addToCalendarICS}
+				onchange={hostCanPick ? changeDay : undefined}
+			/>
 		{/if}
 
-		<div class="content-grid">
-			<div class="availability-section">
-				<h2 class="time-options-heading">Time options</h2>
+		{#if myParticipant && !pollAcceptsResponses && !dayPicked}
+			<p class="closed-notice">This poll is no longer accepting responses.</p>
+		{/if}
 
+		<div class="tabs" role="tablist" aria-label="Poll views">
+			<button id="tab-answers" role="tab" aria-selected={tab === 'answers'} aria-controls="panel-answers"
+				tabindex={tab === 'answers' ? 0 : -1} onclick={() => selectTab('answers')} onkeydown={tabKeydown}>Your answers</button>
+			<button id="tab-results" role="tab" aria-selected={tab === 'results'} aria-controls="panel-results"
+				tabindex={tab === 'results' ? 0 : -1} onclick={() => selectTab('results')} onkeydown={tabKeydown}>Results</button>
+		</div>
+
+		{#if tab === 'answers'}
+			<div id="panel-answers" class="panel" role="tabpanel" aria-labelledby="tab-answers">
+				<h2 class="visually-hidden">Time options</h2>
 				<div class="time-options-card">
 					{#each $currentPollTimeOptions as option (option.id)}
 						<TimeOptionRow
@@ -569,11 +542,10 @@
 							disabled={savingResponses}
 							response={localResponses[option.id]?.status}
 							onrespond={status => setResponse(option.id, status)}
-							onshowresponses={() => goto(`/polls/${pollId}/times/${option.id}`)}
+							onshowresponses={() => showResponses(option)}
 						/>
 					{/each}
 				</div>
-
 				{#if $availabilityLoadError}
 					<p class="error" role="alert">{$availabilityLoadError}</p>
 					<button class="btn secondary" onclick={() => detail?.load(pollId)}>Retry loading responses</button>
@@ -593,18 +565,16 @@
 					<details>
 						<summary>Latest saved responses</summary>
 						{#each $editor.snapshot.responses as response}
-							<p>{formatDateTime($currentPollTimeOptions.find(option => option.id === response.time_option_id)?.start_time ?? '').date}: {response.status}</p>
+							{@const option = $currentPollTimeOptions.find(option => option.id === response.time_option_id)}
+							<p>{option ? formatOptionDate(option, { weekday: 'short', month: 'short', day: 'numeric' }) : ''}: {response.status}</p>
 						{/each}
 						<p>Comment: {$editor.snapshot.comment || 'None'}</p>
 					</details>
 				{/if}
-				{#if myParticipant && !pollAcceptsResponses}
-					<p>This poll is no longer accepting responses.</p>
-				{/if}
 				{#if canRespond}
 					<div class="comment-section">
 						<div class="comment-header">
-							<label for="participant-comment" class="comment-label">Add a comment (optional)</label>
+							<label for="participant-comment" class="comment-label">Note for the group (optional)</label>
 							<span class="comment-count">{localComment.length}/{MAX_COMMENT_LENGTH}</span>
 						</div>
 						<textarea
@@ -612,8 +582,8 @@
 							value={localComment}
 							onchange={(e) => handleCommentChange(e.currentTarget.value)}
 							oninput={(e) => handleCommentChange(e.currentTarget.value)}
-							placeholder="e.g., I'm flexible on timing, or I can only attend virtually..."
-							rows="3"
+							placeholder="I can bring snacks"
+							rows="2"
 							class="comment-textarea"
 							maxlength={MAX_COMMENT_LENGTH}
 							disabled={savingResponses}
@@ -622,36 +592,87 @@
 							<p class="comment-error">{commentError}</p>
 						{/if}
 					</div>
-					<div class="save-section">
-						<button class="btn primary" onclick={saveResponses} disabled={savingResponses || $editor.conflict}>
-							{savingResponses ? 'Saving...' : $editor.error ? 'Retry Save' : 'Save Responses'}
-						</button>
+				{/if}
+			</div>
+		{:else}
+			<div id="panel-results" class="panel" role="tabpanel" aria-labelledby="tab-results">
+				{#if changingDay && finalDay}
+					<div class="changing" role="status">
+						<p>Pick a new day to replace {finalDay.dateLabel}.</p>
+						<button class="btn quiet" onclick={keepDay}>Keep it</button>
+					</div>
+				{/if}
+				<h2 class="panel-heading">Best first</h2>
+				<PollResults
+					ranked={sortedTimeOptions}
+					{summaries}
+					pollZone={$currentPoll.timezone}
+					now={new Date(now)}
+					{yesNames}
+					{canPick}
+					picking={selectingFinalDate}
+					onpick={selectFinalDate}
+					onshowresponses={showResponses}
+				/>
+				{#if waiting}
+					<div class="waiting">
+						<p>{waiting}</p>
+						<button class="btn quiet" onclick={copyShareLink}>Copy link</button>
+					</div>
+					<p class="link-status" role="status" aria-live="polite">{linkStatus}</p>
+				{/if}
+				{#if isCreator && $currentPoll.status === 'active'}
+					<div class="close-poll-section">
+						<button class="btn quiet" onclick={closePoll}>Close poll without picking a day</button>
 					</div>
 				{/if}
 			</div>
+		{/if}
 
-			<PollParticipants
-				participants={$currentPollParticipants}
-				currentParticipantId={myParticipant?.id}
-				onLeave={myParticipant && pollAcceptsResponses ? handleLeavePoll : undefined}
-				leaving={leavingPoll}
-				{leaveError}
-			/>
-		</div>
+		<PollParticipants
+			participants={$currentPollParticipants}
+			currentParticipantId={myParticipant?.id}
+			onLeave={myParticipant && pollAcceptsResponses ? handleLeavePoll : undefined}
+			leaving={leavingPoll}
+			{leaveError}
+		/>
 
-		{#if isCreator && $currentPoll.status === 'active'}
-			<div class="close-poll-section">
-				<button class="btn secondary" onclick={closePoll}>Close Poll</button>
+		{#if canRespond && tab === 'answers'}
+			{@const left = $currentPollTimeOptions.filter(option => !localResponses[option.id]).length}
+			<div class="save-bar">
+				<p>{left === 0 ? 'All dates answered' : `${left} ${left === 1 ? 'date' : 'dates'} left to answer`}</p>
+				<button class="btn primary" onclick={saveResponses} disabled={savingResponses || $editor.conflict}>
+					{savingResponses ? 'Saving...' : $editor.error ? 'Retry Save' : 'Save answers'}
+				</button>
 			</div>
 		{/if}
+
+		<dialog class="share-dialog" bind:this={shareDialog} aria-labelledby="share-dialog-title" onclose={() => { shareOpen = false; }}>
+			<div class="share-dialog-head">
+				<h2 id="share-dialog-title">Share this poll</h2>
+				<form method="dialog"><button class="btn quiet">Done</button></form>
+			</div>
+			<p class="share-dialog-lead">Send it to the group chat. Everyone can answer with just their name.</p>
+			{#if shareOpen}
+				<PollShare title={$currentPoll.title} shareCode={$currentPoll.share_code} />
+			{/if}
+		</dialog>
 	{/if}
 </div>
 
 <style>
 	.poll-detail {
-		max-width: 900px;
+		max-width: 640px;
 		margin: 0 auto;
-		padding: 2rem;
+		padding: 1rem 1.25rem 2rem;
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	/* Room for the save bar, so it never covers the last row. */
+	.poll-detail.has-save-bar {
+		padding-bottom: 7rem;
 	}
 
 	.guest-notice {
@@ -668,179 +689,111 @@
 		padding: 4rem;
 	}
 
-	.back-link {
-		color: var(--mf-muted);
-		text-decoration: none;
-		font-size: 0.875rem;
-	}
-
-	.back-link:hover {
-		color: var(--mf-ink);
-	}
-
-	.poll-header {
+	header {
 		display: flex;
-		justify-content: space-between;
-		align-items: flex-start;
-		margin-top: 0.5rem;
-		gap: 1rem;
+		flex-direction: column;
+		gap: 6px;
 	}
 
-	.poll-header > div { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+	.top-bar {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin: 0 -8px;
+	}
 
-	.edit-poll { margin-inline-start: auto; flex-shrink: 0; }
+	.back-link {
+		display: inline-flex;
+		align-items: center;
+		gap: 4px;
+		min-height: 44px;
+		padding: 0 8px;
+		font-weight: 600;
+		text-decoration: none;
+	}
 
-	.poll-header h1 {
+	.header-actions {
+		display: flex;
+		gap: 4px;
+	}
+
+	header h1 {
 		margin: 0;
-		display: inline;
+		font-size: 1.625rem;
+		overflow-wrap: anywhere;
+	}
+
+	.meta,
+	.description {
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--mf-muted);
 	}
 
 	.status-badge {
 		display: inline-block;
-		padding: 0.1875rem 0.625rem;
+		margin-left: 0.375rem;
+		padding: 0.125rem 0.5rem;
 		border-radius: 999px;
 		font-size: 0.75rem;
 		font-weight: 600;
 		text-transform: capitalize;
-		vertical-align: middle;
-		margin-left: 0.5rem;
 	}
 
-	.status-draft {
+	.status-draft,
+	.status-archived {
 		background: var(--mf-sunken);
 		color: var(--mf-muted);
 	}
 
-	.status-active {
-		background: var(--mf-pine-tint);
-		color: var(--mf-pine);
-	}
-
-	.status-closed {
+	.status-closed,
+	.closing-soon {
 		background: var(--mf-warn-bg);
 		color: var(--mf-ink);
 	}
 
-	.description {
-		color: var(--mf-muted);
-		margin: 0.5rem 0;
-	}
-
-	.location {
-		color: var(--mf-muted);
-		font-size: 0.875rem;
-		margin: 0.25rem 0;
-	}
-
-	.due-date {
-		color: var(--mf-muted);
-		font-size: 0.875rem;
-		margin: 0.5rem 0;
-		font-weight: 500;
-	}
-
-	.due-date.closing-soon,
-	.due-date.past-due {
-		width: fit-content;
-		padding: 0.25rem 0.625rem;
-		border-radius: var(--mf-radius-field);
-		color: var(--mf-ink);
-		font-weight: 600;
-	}
-
-	.due-date.closing-soon {
-		background: var(--mf-warn-bg);
-	}
-
-	.due-date.past-due {
-		background: var(--mf-danger-bg);
-		color: var(--mf-danger);
-	}
-
-	.creator-actions {
+	/* Two tabs in a sunken track; the chosen one is a raised card. */
+	.tabs {
 		display: flex;
-		gap: 0.5rem;
-	}
-
-	.share-section {
+		padding: 4px;
+		border-radius: 12px;
 		background: var(--mf-sunken);
-		padding: 1rem;
-		border-radius: var(--mf-radius-card);
-		margin: 1.5rem 0;
 	}
 
-	.share-section p {
-		margin: 0 0 0.75rem;
-		font-size: 0.875rem;
-		color: var(--mf-muted);
-	}
-
-	.share-code-display {
-		display: flex;
-		align-items: center;
-		gap: 0.75rem;
-		background: var(--mf-card);
-		padding: 1rem;
-		border-radius: var(--mf-radius-button);
-		margin-bottom: 1rem;
-		border: 2px solid var(--mf-pine);
-	}
-
-	.share-code-label {
-		font-size: 0.875rem;
-		color: var(--mf-muted);
-		font-weight: 500;
-	}
-
-	.share-code-value {
-		font-family: monospace;
-		font-size: 1.5rem;
-		font-weight: 700;
-		letter-spacing: 0.15em;
-		color: var(--mf-pine);
+	.tabs button {
 		flex: 1;
+		min-height: 40px;
+		border: none;
+		border-radius: 9px;
+		background: transparent;
+		color: var(--mf-muted);
+		font: 600 0.9375rem var(--mf-font-body);
+		cursor: pointer;
 	}
 
-	.share-row {
-		display: flex;
-		gap: 0.5rem;
-	}
-
-	.share-row input {
-		flex: 1;
-		font-size: 0.875rem;
-	}
-
-	.content-grid {
-		display: grid;
-		grid-template-columns: 1fr 280px;
-		gap: 2rem;
-		margin-top: 2rem;
-	}
-
-	@media (max-width: 768px) {
-		.content-grid {
-			grid-template-columns: 1fr;
-		}
-	}
-
-	.availability-section {
+	.tabs button[aria-selected='true'] {
 		background: var(--mf-card);
-		border-radius: var(--mf-radius-card);
-		padding: 1.5rem;
-		border: 1px solid var(--mf-line);
+		color: var(--mf-ink);
+		box-shadow: var(--mf-shadow);
 	}
 
-	.availability-section h2 {
-		margin: 0 0 1rem;
-		font-size: 1.125rem;
+	.panel {
+		display: flex;
+		flex-direction: column;
+		gap: 14px;
+	}
+
+	.panel-heading {
+		margin: 0;
+		font: 600 0.875rem var(--mf-font-body);
+		color: var(--mf-muted);
 	}
 
 	.join-prompt {
 		background: var(--mf-sunken);
 		padding: 1rem;
 		border-radius: var(--mf-radius-card);
-		margin: 1.5rem 0;
 		text-align: center;
 	}
 
@@ -858,19 +811,17 @@
 		font-size: 0.875rem;
 	}
 
-	.availability-section .time-options-heading {
-		margin: 0 0 0.5rem;
-		font-size: 0.875rem;
-		font-weight: 600;
-		font-family: var(--mf-font-body);
+	.calendar-coverage,
+	.closed-notice {
+		margin: 0;
 		color: var(--mf-muted);
+		font-size: 0.875rem;
 	}
 
-	/* The section is already a card, so a hairline sets the list apart. */
 	.time-options-card {
 		padding: 0 14px;
 		border: 1px solid var(--mf-line);
-		border-radius: 14px;
+		border-radius: var(--mf-radius-card);
 		background: var(--mf-card);
 	}
 
@@ -878,95 +829,21 @@
 		border-top: 1px solid var(--mf-line);
 	}
 
-	.time-options-list {
+	.comment-section {
 		display: flex;
 		flex-direction: column;
-		gap: 0.75rem;
-	}
-
-	.time-option-card {
-		display: flex;
-		align-items: center;
-		gap: 1rem;
-		padding: 1rem;
-		border: 1px solid var(--mf-line);
-		border-radius: 14px;
-		flex-wrap: wrap;
-	}
-
-	.time-info {
-		flex: 1;
-		min-width: 150px;
-	}
-
-	.time-info .date {
-		font-weight: 600;
-	}
-
-	.calendar-coverage {
-		color: var(--mf-muted);
-		font-size: 0.875rem;
-	}
-
-	.time-info .time {
-		font-size: 0.875rem;
-		color: var(--mf-muted);
-	}
-
-	.response-stats {
-		display: flex;
-		gap: 0.5rem;
-	}
-
-	.stat {
-		display: inline-flex;
-		align-items: center;
-		justify-content: center;
-		width: 28px;
-		height: 28px;
-		border-radius: 50%;
-		font-size: 0.75rem;
-		font-weight: 500;
-	}
-
-	.stat.available {
-		background: var(--mf-yes);
-		color: var(--mf-on-yes);
-	}
-
-	.stat.maybe {
-		background: var(--mf-maybe);
-		color: var(--mf-on-maybe);
-	}
-
-	.stat.unavailable {
-		background: var(--mf-no);
-		color: var(--mf-on-no);
-	}
-
-	.stat.no_response {
-		box-sizing: border-box;
-		border: 2px dashed var(--mf-no);
-		color: var(--mf-muted);
-	}
-
-	.comment-section {
-		margin-top: 1.5rem;
-		padding-top: 1rem;
-		border-top: 1px solid var(--mf-line);
+		gap: 6px;
 	}
 
 	.comment-header {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin-bottom: 0.5rem;
 	}
 
 	.comment-label {
 		font-size: 0.875rem;
 		font-weight: 600;
-		color: var(--mf-ink);
 	}
 
 	.comment-count {
@@ -978,170 +855,113 @@
 		width: 100%;
 		font-size: 0.9375rem;
 		resize: vertical;
-		min-height: 80px;
 	}
 
 	.comment-error {
 		font-size: 0.8125rem;
 		color: var(--mf-danger);
-		margin: 0.5rem 0 0 0;
+		margin: 0;
 	}
 
-	.save-section {
-		margin-top: 1rem;
-		text-align: right;
-	}
-
-	.close-poll-section {
-		margin-top: 2rem;
-		padding-top: 2rem;
+	/* The save bar stays at the bottom of the window while the answers scroll. */
+	.save-bar {
+		position: fixed;
+		inset: auto 0 0;
+		z-index: 10;
+		display: flex;
+		align-items: center;
+		gap: 14px;
+		max-width: 640px;
+		margin: 0 auto;
+		padding: 12px 1.25rem calc(16px + env(safe-area-inset-bottom));
+		box-sizing: border-box;
 		border-top: 1px solid var(--mf-line);
-		text-align: center;
-	}
-
-	.final-date-display,
-	.final-date-selection {
 		background: var(--mf-card);
-		border-radius: var(--mf-radius-card);
-		padding: 1.5rem;
-		margin: 1.5rem 0;
-		border: 1px solid var(--mf-line);
 	}
 
-	.final-date-header {
+	@media (min-width: 680px) {
+		.save-bar {
+			bottom: 16px;
+			padding-bottom: 12px;
+			border: 1px solid var(--mf-line);
+			border-radius: var(--mf-radius-card);
+			box-shadow: var(--mf-shadow);
+		}
+	}
+
+	.save-bar p {
+		flex: 1;
+		margin: 0;
+		font-size: 0.875rem;
+		color: var(--mf-muted);
+	}
+
+	.save-bar .btn {
+		min-height: 52px;
+		padding: 0 26px;
+	}
+
+	.changing {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		padding: 8px 8px 8px 14px;
+		border-radius: var(--mf-radius-field);
+		background: var(--mf-warn-bg);
+	}
+
+	.changing p {
+		margin: 0;
+		font-size: 0.875rem;
+	}
+
+	.waiting {
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
-		margin-bottom: 1rem;
-		gap: 1rem;
-		flex-wrap: wrap;
+		gap: 8px;
 	}
 
-	.final-date-display h2,
-	.final-date-selection h2 {
+	.waiting p,
+	.link-status {
 		margin: 0;
-		font-size: 1.25rem;
-		color: var(--mf-ink);
-	}
-
-	/* The day picked: pine, with the marigold dot for the day that works. */
-	.final-date-card {
-		position: relative;
-		background: var(--mf-pine);
-		border-radius: 20px;
-		padding: 1.5rem 1.5rem 1.5rem 3rem;
-		color: var(--mf-on-pine);
-	}
-
-	.final-date-card::before {
-		content: '';
-		position: absolute;
-		top: 1.875rem;
-		left: 1.5rem;
-		width: 10px;
-		height: 10px;
-		border-radius: 50%;
-		background: var(--mf-marigold);
-	}
-
-	.final-date-info .date {
-		font-family: var(--mf-font-display);
-		font-size: 1.625rem;
-		font-weight: 800;
-		letter-spacing: -0.01em;
-		line-height: 1.15;
-		margin-bottom: 0.5rem;
-	}
-
-	.final-date-info .time {
-		font-size: 1.0625rem;
-	}
-
-	.selection-prompt {
-		margin: 0 0 1rem;
+		font-size: 0.875rem;
 		color: var(--mf-muted);
-		font-size: 0.875rem;
 	}
 
-	.time-option-card.selectable {
-		cursor: pointer;
-		transition: all 0.2s ease;
-		border: 2px solid var(--mf-line);
+	.link-status:empty {
+		display: none;
 	}
 
-	.time-option-card.selectable:hover {
-		border-color: var(--mf-pine);
-		background: var(--mf-pine-tint);
+	.close-poll-section {
+		display: flex;
+		justify-content: center;
 	}
 
-	.select-btn {
-		min-height: 44px;
-		padding: 0.5rem 1rem;
-		background: var(--mf-pine);
-		color: var(--mf-on-pine);
-		border: none;
-		border-radius: var(--mf-radius-button);
-		font-size: 0.875rem;
-		font-weight: 600;
-		cursor: pointer;
-		transition: background 0.2s;
+	.share-dialog {
+		width: min(28rem, calc(100vw - 2rem));
+		padding: 1.25rem;
+		background: var(--mf-paper);
 	}
 
-	.select-btn:hover:not(:disabled) {
-		background: var(--mf-pine-strong);
-	}
-
-	.select-btn:disabled {
-		opacity: 0.6;
-		cursor: not-allowed;
-	}
-
-	.calendar-dropdown-container {
-		position: relative;
-	}
-
-	.add-to-calendar-btn {
-		white-space: nowrap;
-	}
-
-	.calendar-dropdown {
-		position: absolute;
-		top: 100%;
-		right: 0;
-		margin-top: 0.5rem;
-		background: var(--mf-card);
-		border: 1px solid var(--mf-line);
-		border-radius: var(--mf-radius-button);
-		box-shadow: 0 8px 24px rgb(0 0 0 / 0.15);
-		min-width: 220px;
-		overflow: hidden;
-		z-index: 10;
-	}
-
-	.calendar-option {
+	.share-dialog-head {
 		display: flex;
 		align-items: center;
-		gap: 0.75rem;
-		width: 100%;
-		padding: 0.75rem 1rem;
-		background: var(--mf-card);
-		color: var(--mf-ink);
-		border: none;
-		cursor: pointer;
-		font-size: 0.875rem;
-		text-align: left;
-		transition: background 0.15s;
+		justify-content: space-between;
 	}
 
-	.calendar-option:hover {
-		background: var(--mf-sunken);
+	.share-dialog-head h2 {
+		margin: 0;
+		font-size: 1.25rem;
 	}
 
-	.calendar-option:not(:last-child) {
-		border-bottom: 1px solid var(--mf-line);
+	.share-dialog-head form {
+		margin: 0;
 	}
 
-	.option-icon {
-		font-size: 1.125rem;
+	.share-dialog-lead {
+		margin: 0.25rem 0 1rem;
+		color: var(--mf-muted);
 	}
 </style>
