@@ -340,20 +340,22 @@ private struct PollDetailScreen: View {
                     .accessibilityLabel(Text("Undo last answer"))
             }
         } else if model.unsavedChangeCount > 0 {
-            ToolbarItem(placement: .topBarTrailing) {
+            // Discard sits beside Update as an undo, and Update keeps the bottom trailing spot.
+            ToolbarItem(placement: .bottomBar) {
+                Button("Discard changes", systemImage: "arrow.uturn.backward") { discardChanges() }
+                    .disabled(editor.isSaving)
+            }
+            ToolbarItem(placement: .bottomBar) {
                 Button {
                     updateResponse()
                 } label: {
-                    if editor.isSaving { ProgressView() } else { Text("Update") }
+                    if editor.isSaving { ProgressView() } else { Label("Update response", systemImage: "arrow.up") }
                 }
+                // Prominent, so the bar draws it in the accent tint.
                 .meetfulProminentButton()
                 .disabled(!model.canUpdateResponse)
                 .accessibilityLabel(Text("Update response"))
                 .accessibilityValue(Text(UnsavedChanges.label(model.unsavedChangeCount)))
-            }
-            ToolbarItem(placement: .bottomBar) {
-                Button("Discard changes", role: .destructive) { discardChanges() }
-                    .disabled(editor.isSaving)
             }
         } else if showsUpdated {
             ToolbarItem(placement: .bottomBar) {
