@@ -20,11 +20,14 @@ const window = await import(pathToFileURL(output));
 test.after(() => rm(directory, { recursive: true, force: true }));
 
 test('the choices match the profiles column check', () => {
-  assert.deepEqual(window.CONFLICT_WINDOWS.map(choice => choice.minutes), [0, 15, 30, 60, 120]);
+  assert.deepEqual(window.CONFLICT_WINDOWS.map(choice => choice.minutes), Array.from({ length: 13 }, (_, step) => step * 15));
+  assert.deepEqual(window.CONFLICT_WINDOWS.slice(0, 6).map(choice => choice.label),
+    ['None', '15 minutes', '30 minutes', '45 minutes', '1 hour', '1 hour, 15 minutes']);
+  assert.equal(window.CONFLICT_WINDOWS.at(-1).label, '3 hours');
 });
 
 test('a missing profile, a profile without the column or an unknown choice means no window', () => {
-  for (const value of [undefined, null, 45, -15]) assert.equal(window.conflictWindow(value), 0, String(value));
+  for (const value of [undefined, null, 50, 195, -15]) assert.equal(window.conflictWindow(value), 0, String(value));
   assert.equal(window.conflictWindow(60), 60);
 });
 
@@ -37,4 +40,5 @@ test('the caption names the window only when there is one', () => {
 test('the label is the chosen window, or null with none', () => {
   assert.equal(window.conflictWindowLabel(0), null);
   assert.equal(window.conflictWindowLabel(120), '2 hours');
+  assert.equal(window.conflictWindowLabel(165), '2 hours, 45 minutes');
 });

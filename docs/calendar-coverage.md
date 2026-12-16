@@ -47,7 +47,7 @@ Google results are always instants, so a Google all-day event in another zone ca
 
 ### Conflict window
 
-Each account can widen the match with a **conflict window** of 15 minutes, 30 minutes, 1 hour or 2 hours; the default is none. With a window, a timed option conflicts with any busy event that overlaps the option extended by the window on both sides, so a 1-hour window flags a meeting that ends 30 minutes before the option starts. The widened interval stays half-open, so an event that ends exactly one window before the option starts does not clash.
+Each account can widen the match with a **conflict window** of 15 minutes to 3 hours, in 15-minute steps; the default is none. With a window, a timed option conflicts with any busy event that overlaps the option extended by the window on both sides, so a 1-hour window flags a meeting that ends 30 minutes before the option starts. The widened interval stays half-open, so an event that ends exactly one window before the option starts does not clash.
 
 The window applies only to timed options. An all-day option is a calendar date and is never widened, on any source. In the matching table, a timed option's interval is its widened interval; all-day options are unchanged.
 
@@ -99,7 +99,7 @@ A request lists the options and, when the account has one, the window:
 }
 ```
 
-`conflictWindowMinutes` must be one of 0, 15, 30, 60 or 120; a missing field means 0, and any other value is a 400 `invalid_conflict_window`. `all_day` is optional and must be a boolean; an option marked all-day is never widened. The backend asks FreeBusy for the widened span, and the 93-day bound applies to that span. Clients send no `conflictWindowMinutes` when the window is none, so they keep working against a backend that predates the field; a backend that predates it rejects the field as an unexpected key, so a client with a window gets an error ("Couldn't check") rather than a silently narrower check.
+`conflictWindowMinutes` must be a multiple of 15 from 0 to 180; a missing field means 0, and any other value is a 400 `invalid_conflict_window`. `all_day` is optional and must be a boolean; an option marked all-day is never widened. The backend asks FreeBusy for the widened span, and the 93-day bound applies to that span. Clients send no `conflictWindowMinutes` when the window is none, so they keep working against a backend that predates the field; a backend that predates it rejects the field as an unexpected key, so a client with a window gets an error ("Couldn't check") rather than a silently narrower check.
 
 A successful response is:
 

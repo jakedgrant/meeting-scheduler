@@ -12,17 +12,38 @@ import kotlin.time.Duration.Companion.minutes
 /**
  * How far before and after a timed poll option a calendar event still counts as a conflict.
  *
- * Stored per account in `profiles.conflict_window_minutes`, whose check constraint holds these
- * same choices, so every device applies the same window. All-day options are calendar dates and
- * are never widened. See docs/calendar-coverage.md.
+ * The choices are 15-minute steps up to 3 hours. Stored per account in
+ * `profiles.conflict_window_minutes`, whose check constraint holds these same choices, so every
+ * device applies the same window. All-day options are calendar dates and are never widened. See
+ * docs/calendar-coverage.md.
  */
 @Serializable(with = ConflictWindowSerializer::class)
-enum class ConflictWindow(val minutes: Int, val label: String) {
-    NONE(0, "None"),
-    FIFTEEN_MINUTES(15, "15 minutes"),
-    THIRTY_MINUTES(30, "30 minutes"),
-    ONE_HOUR(60, "1 hour"),
-    TWO_HOURS(120, "2 hours");
+enum class ConflictWindow(val minutes: Int) {
+    NONE(0),
+    FIFTEEN_MINUTES(15),
+    THIRTY_MINUTES(30),
+    FORTY_FIVE_MINUTES(45),
+    ONE_HOUR(60),
+    ONE_HOUR_FIFTEEN_MINUTES(75),
+    ONE_HOUR_THIRTY_MINUTES(90),
+    ONE_HOUR_FORTY_FIVE_MINUTES(105),
+    TWO_HOURS(120),
+    TWO_HOURS_FIFTEEN_MINUTES(135),
+    TWO_HOURS_THIRTY_MINUTES(150),
+    TWO_HOURS_FORTY_FIVE_MINUTES(165),
+    THREE_HOURS(180);
+
+    /** "None", or the window as a duration such as "1 hour, 15 minutes", as iOS formats it. */
+    val label: String
+        get() {
+            if (this == NONE) return "None"
+            val hours = minutes / 60
+            val rest = minutes % 60
+            return listOfNotNull(
+                if (hours == 0) null else if (hours == 1) "1 hour" else "$hours hours",
+                if (rest == 0) null else "$rest minutes"
+            ).joinToString(", ")
+        }
 
     /** The instants [option] conflicts across: its interval, widened unless it is all-day. */
     fun widened(option: PollTimeOption): Pair<Instant, Instant> {

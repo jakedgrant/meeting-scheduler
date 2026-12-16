@@ -75,6 +75,16 @@ class CalendarCoverageTest {
         assertEquals(setOf("overlapping", "all-day"), DeviceBusyPeriod.busyOptionIds(options, "America/Chicago", listOf(meeting), chicago, ConflictWindow.NONE))
     }
 
+    @Test fun theConflictWindowChoicesAreFifteenMinuteStepsUpToThreeHours() {
+        // These must match the profiles column check and the other clients.
+        assertEquals((0..180 step 15).toList(), ConflictWindow.entries.map { it.minutes })
+        assertEquals("None", ConflictWindow.NONE.label)
+        assertEquals("45 minutes", ConflictWindow.FORTY_FIVE_MINUTES.label)
+        assertEquals("1 hour", ConflictWindow.ONE_HOUR.label)
+        assertEquals("1 hour, 15 minutes", ConflictWindow.ONE_HOUR_FIFTEEN_MINUTES.label)
+        assertEquals("3 hours", ConflictWindow.THREE_HOURS.label)
+    }
+
     @Test fun theConflictWindowWidensTimedOptionsOnly() {
         // 09:00-10:00 in Chicago.
         val meeting = DeviceBusyPeriod.Timed(Instant.parse("2026-11-02T15:00:00Z"), Instant.parse("2026-11-02T16:00:00Z"))
@@ -88,7 +98,7 @@ class CalendarCoverageTest {
         // Widened intervals stay half-open, so a gap of exactly the window is not a conflict.
         assertEquals(emptySet<String>(), busy(ConflictWindow.THIRTY_MINUTES))
         assertEquals(setOf("half-hour-after"), busy(ConflictWindow.ONE_HOUR))
-        assertEquals(setOf("half-hour-after", "hour-before"), busy(ConflictWindow.TWO_HOURS))
+        assertEquals(setOf("half-hour-after", "hour-before"), busy(ConflictWindow.ONE_HOUR_FIFTEEN_MINUTES))
 
         // An all-day event on Nov 3 is near a timed option that ends at 23:30 on Nov 2, but never
         // near the all-day option on Nov 2.
@@ -103,9 +113,10 @@ class CalendarCoverageTest {
             "{\"id\":\"a\",\"email\":\"a@example.test\",\"created_at\":\"2026-11-23T10:00:00Z\",\"updated_at\":\"2026-11-23T10:00:00Z\"$field}").conflictWindow
         // A server that predates the column, or a choice this build doesn't offer, checks overlaps only.
         assertEquals(ConflictWindow.NONE, decode(""))
-        assertEquals(ConflictWindow.NONE, decode(",\"conflict_window_minutes\":45"))
+        assertEquals(ConflictWindow.NONE, decode(",\"conflict_window_minutes\":50"))
         assertEquals(ConflictWindow.ONE_HOUR, decode(",\"conflict_window_minutes\":60"))
-        assertEquals(ConflictWindow.TWO_HOURS, decode(",\"conflict_window_minutes\":120"))
+        assertEquals(ConflictWindow.ONE_HOUR_FIFTEEN_MINUTES, decode(",\"conflict_window_minutes\":75"))
+        assertEquals(ConflictWindow.THREE_HOURS, decode(",\"conflict_window_minutes\":180"))
     }
 
     @Test fun aFailedSourceLeavesEveryNonBusyOptionUnchecked() {

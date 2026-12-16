@@ -306,10 +306,11 @@ final class PersistenceProviderTests: XCTestCase {
         }
         // A server that predates the column, or a choice this build doesn't offer, checks overlaps only.
         XCTAssertEqual(try decode(nil), ConflictWindow.none)
-        XCTAssertEqual(try decode("45"), ConflictWindow.none)
+        XCTAssertEqual(try decode("50"), ConflictWindow.none)
         XCTAssertEqual(try decode("null"), ConflictWindow.none)
         XCTAssertEqual(try decode("60"), .oneHour)
-        XCTAssertEqual(try decode("120"), .twoHours)
+        XCTAssertEqual(try decode("75"), .oneHourFifteenMinutes)
+        XCTAssertEqual(try decode("180"), .threeHours)
     }
 
     func testProfileConflictResolution() throws {

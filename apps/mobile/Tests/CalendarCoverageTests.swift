@@ -110,6 +110,14 @@ final class CalendarCoverageTests: XCTestCase {
             [overlapping.id, sameDate.id])
     }
 
+    func testTheConflictWindowChoicesAreFifteenMinuteStepsUpToThreeHours() {
+        // These must match the profiles column check and the other clients.
+        XCTAssertEqual(ConflictWindow.allCases.map(\.minutes), Array(stride(from: 0, through: 180, by: 15)))
+        XCTAssertEqual(ConflictWindow.fortyFiveMinutes.label, "45 minutes")
+        XCTAssertEqual(ConflictWindow.oneHourFifteenMinutes.label, "1 hour, 15 minutes")
+        XCTAssertEqual(ConflictWindow.threeHours.label, "3 hours")
+    }
+
     func testTheConflictWindowWidensTimedOptionsOnly() {
         // 09:00-10:00 in Chicago.
         let meeting = DeviceBusyPeriod.timed(start: instant("2026-11-02T15:00:00Z"), end: instant("2026-11-02T16:00:00Z"))
@@ -124,7 +132,7 @@ final class CalendarCoverageTests: XCTestCase {
         // Widened intervals stay half-open, so a gap of exactly the window is not a conflict.
         XCTAssertEqual(busy(.thirtyMinutes), [])
         XCTAssertEqual(busy(.oneHour), [halfHourAfter.id])
-        XCTAssertEqual(busy(.twoHours), [halfHourAfter.id, hourBefore.id])
+        XCTAssertEqual(busy(.oneHourFifteenMinutes), [halfHourAfter.id, hourBefore.id])
 
         // An all-day event on Nov 3 is near a timed option that ends at 23:30 on Nov 2, but never
         // near the all-day option on Nov 2.

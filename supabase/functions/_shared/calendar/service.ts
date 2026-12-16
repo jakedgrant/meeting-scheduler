@@ -544,8 +544,22 @@ export class CalendarService {
   }
 }
 
-/** The conflict windows every client offers, matching the profiles column check. */
-export const CONFLICT_WINDOW_MINUTES = [0, 15, 30, 60, 120] as const;
+/** The conflict windows every client offers, 15-minute steps up to 3 hours, matching the profiles column check. */
+export const CONFLICT_WINDOW_MINUTES = [
+  0,
+  15,
+  30,
+  45,
+  60,
+  75,
+  90,
+  105,
+  120,
+  135,
+  150,
+  165,
+  180,
+] as const;
 export type ConflictWindowMinutes = typeof CONFLICT_WINDOW_MINUTES[number];
 
 /** A missing window is 0, so clients that predate it keep the overlap-only rule. */

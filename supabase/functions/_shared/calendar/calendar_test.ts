@@ -1027,10 +1027,10 @@ Deno.test("the conflict window widens timed options, asks FreeBusy for the widen
 
 Deno.test("the conflict window is one of the offered choices and counts toward the 93-day bound", async () => {
   equal(parseConflictWindow(undefined), 0);
-  for (const minutes of [0, 15, 30, 60, 120]) {
+  for (let minutes = 0; minutes <= 180; minutes += 15) {
     equal(parseConflictWindow(minutes), minutes);
   }
-  for (const value of [null, -15, 1, 45, 90, 240, "60", 60.5]) {
+  for (const value of [null, -15, 1, 50, 195, 240, "60", 60.5]) {
     await rejects(() => parseConflictWindow(value), "invalid_conflict_window");
   }
   const last = {
@@ -1068,7 +1068,7 @@ Deno.test("HTTP passes the conflict window through and rejects one no client off
     (await (await check({ conflictWindowMinutes: 15 })).json()).conflictingIds,
     ["slot"],
   );
-  equal((await check({ conflictWindowMinutes: 45 })).status, 400);
+  equal((await check({ conflictWindowMinutes: 50 })).status, 400);
   equal((await check({ conflictWindowMinutes: "15" })).status, 400);
 });
 

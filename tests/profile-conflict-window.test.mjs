@@ -45,11 +45,11 @@ test('the calendar conflict window is stored per account', async t => {
   });
 
   await t.test('only the offered choices are stored', async () => {
-    for (const minutes of [0, 15, 30, 60, 120]) {
+    for (let minutes = 0; minutes <= 180; minutes += 15) {
       await as(owner, () => db.query('UPDATE public.profiles SET conflict_window_minutes=$1 WHERE id=$2', [minutes, owner]));
       assert.equal(await windowOf(owner), minutes);
     }
-    for (const minutes of [-15, 1, 45, 90, 240]) {
+    for (const minutes of [-15, 1, 50, 195, 240]) {
       await as(owner, () => assert.rejects(
         db.query('UPDATE public.profiles SET conflict_window_minutes=$1 WHERE id=$2', [minutes, owner]), violatesCheck));
     }
@@ -59,7 +59,7 @@ test('the calendar conflict window is stored per account', async t => {
 
   await t.test("another account's window cannot be changed, and signed-out callers cannot write", async () => {
     await as(peer, () => db.query('UPDATE public.profiles SET conflict_window_minutes=15 WHERE id=$1', [owner]));
-    assert.equal(await windowOf(owner), 120);
+    assert.equal(await windowOf(owner), 180);
     await as(null, () => assert.rejects(
       db.query('UPDATE public.profiles SET conflict_window_minutes=15 WHERE id=$1', [owner]), deny));
   });
