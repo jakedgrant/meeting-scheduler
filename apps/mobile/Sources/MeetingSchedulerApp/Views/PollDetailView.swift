@@ -85,6 +85,48 @@ private struct PollDetailScreen: View {
     }
 
     var body: some View {
+        // Split from `screen` so CI's older compiler can type-check each chain in time.
+        answeringLifecycle(screen)
+    }
+
+    /// Loading, leaving and backgrounding, and the answer bar's animated state.
+    private func answeringLifecycle(_ content: some View) -> some View {
+        content
+            .onChange(of: answerBarTarget, initial: true) { old, new in
+                withAnimation(old == new ? nil : .default) { answerBar = new }
+            }
+            // `ContentView`'s `.id` discards this screen and its state when the account changes, so
+            // nothing here needs to watch the account.
+            // Once per visit: coming back from Group results keeps the live answers and any save still running.
+            .task {
+                guard !hasLoaded else { return }
+                hasLoaded = true
+                await model.load()
+            }
+            .onDisappear {
+                // Group results opens on top of this screen; seeResults already saved.
+                guard !showGroupResults else { return }
+                // Leaving with unsaved changes saves them, with an Undo on the next screen; nothing asks.
+                saveOnLeave()
+                model.suspend()
+                hasLoaded = false
+            }
+            // "Response updated" shows for a moment; a second Update restarts the moment.
+            .task(id: closedEdits) {
+                guard showsUpdated else { return }
+                // Cancelled by a newer Update, which starts its own moment.
+                guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
+                showsUpdated = false
+            }
+            // Closing or backgrounding the app saves too, without a toast.
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .background, let save = model.leaveSave() {
+                    leaveSaves.finish(save, announces: false, using: pollService)
+                }
+            }
+    }
+
+    private var screen: some View {
         Group {
             if model.showsLoading {
                 ProgressView("Loading poll...")
@@ -122,40 +164,8 @@ private struct PollDetailScreen: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
-        .onChange(of: answerBarTarget, initial: true) { old, new in
-            withAnimation(old == new ? nil : .default) { answerBar = new }
-        }
         // The host's Results tab shows the toast of a save made on leaving their answers.
         .leaveToast()
-        // `ContentView`'s `.id` discards this screen and its state when the account changes, so
-        // nothing here needs to watch the account.
-        // Once per visit: coming back from Group results keeps the live answers and any save still running.
-        .task {
-            guard !hasLoaded else { return }
-            hasLoaded = true
-            await model.load()
-        }
-        .onDisappear {
-            // Group results opens on top of this screen; seeResults already saved.
-            guard !showGroupResults else { return }
-            // Leaving with unsaved changes saves them, with an Undo on the next screen; nothing asks.
-            saveOnLeave()
-            model.suspend()
-            hasLoaded = false
-        }
-        // "Response updated" shows for a moment; a second Update restarts the moment.
-        .task(id: closedEdits) {
-            guard showsUpdated else { return }
-            // Cancelled by a newer Update, which starts its own moment.
-            guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
-            showsUpdated = false
-        }
-        // Closing or backgrounding the app saves too, without a toast.
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background, let save = model.leaveSave() {
-                leaveSaves.finish(save, announces: false, using: pollService)
-            }
-        }
         .navigationDestination(isPresented: $showGroupResults) {
             GroupResultsView(pollId: pollId, viewerParticipantId: model.myParticipant?.id)
         }
