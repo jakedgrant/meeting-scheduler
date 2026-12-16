@@ -7,10 +7,14 @@
 	import PollResults from '$lib/components/PollResults.svelte';
 	import PollShare from '$lib/components/PollShare.svelte';
 	import FinalDay from '$lib/components/FinalDay.svelte';
+	import SwipeStack from '$lib/components/SwipeStack.svelte';
+	import FinishedAnswers from '$lib/components/FinishedAnswers.svelte';
 	import type { Poll } from '$lib/supabase';
 	import { page } from '$app/stores';
-	import { goto } from '$app/navigation';
-	import { user, profile } from '$lib/stores/auth';
+	import { beforeNavigate, goto } from '$app/navigation';
+	import { fade, fly } from 'svelte/transition';
+	import { get } from 'svelte/store';
+	import { user, profile, session } from '$lib/stores/auth';
 	import { conflictWindow, conflictWindowLabel, conflictWindowPhrase } from '$lib/conflict-window';
 	import { sessionIdentity } from '$lib/session-scope';
 	import {
@@ -33,7 +37,13 @@
 		saveAvailability,
 		loadAvailability
 	} from '$lib/stores/polls';
-	import { calendarEnabled, calendarConflicts, calendarUnchecked, calendarCoverage, calendarLoading, calendarStatusError, checkCalendarConflicts } from '$lib/stores/calendar';
+	import { saveAvailabilityOnUnload } from '$lib/unload-save';
+	import { calendarEnabled, calendarConflicts, calendarBusy, calendarUnchecked, calendarCoverage, calendarLoading, calendarStatusError, checkCalendarConflicts } from '$lib/stores/calendar';
+	import {
+		cardCalendar, commentChanged, optionCard, readStoredStack, savedDateLabel, skipped, spokenTime, stackKey, stackOrder,
+		statusLabels, unsavedChangeCount, unsavedLabel, writeStoredStack
+	} from '$lib/swipe-poll';
+	import { dismissLeaveToast, showLeaveToast, undoSave } from '$lib/leave-save';
 	import type { AvailabilityStatus } from '$lib/supabase';
 	import { createAvailabilityEditor } from '$lib/availability-editor';
 	import { rankTimeOptions, responseSummaries } from '$lib/response-summary';
@@ -70,15 +80,16 @@
 	const localResponses = $derived($editor.responses);
 	const localComment = $derived($editor.comment);
 	const savingResponses = $derived($editor.saving);
-	let commentError = $state('');
 	let now = $state(Date.now());
 	let clockTimer: ReturnType<typeof setInterval>;
 	let mounted = $state(false);
 	const closesAt = $derived($currentPoll?.closes_at ? Date.parse($currentPoll.closes_at) : null);
 	const pollAcceptsResponses = $derived($currentPoll?.status === 'active' && (closesAt === null || closesAt > now));
 	const canRespond = $derived(!!myParticipant && pollAcceptsResponses && !!$editor.snapshot && !$availabilityLoadError && !$pollRefreshError);
-
-	const MAX_COMMENT_LENGTH = 500;
+	// Someone in the poll while it takes answers answers by swiping. Only the host keeps the tabs:
+	// everyone else reaches the results through See group results.
+	const answering = $derived(!!myParticipant && pollAcceptsResponses);
+	const showTabs = $derived(isCreator || !answering);
 
 	let linkStatus = $state('');
 	let shareDialog: HTMLDialogElement | undefined = $state();
@@ -93,7 +104,7 @@
 	// Someone who can answer starts on their answers; everyone else starts on the results.
 	type PollTab = 'answers' | 'results';
 	let chosenTab = $state<PollTab | null>(null);
-	const tab = $derived<PollTab>(chosenTab ?? (myParticipant && pollAcceptsResponses ? 'answers' : 'results'));
+	const tab = $derived<PollTab>(showTabs ? chosenTab ?? (answering ? 'answers' : 'results') : 'answers');
 
 	// Each option's answers counted against the whole roster; null until responses load.
 	const summaries = $derived(responseSummaries($currentPollTimeOptions, $currentPollParticipants, $currentPollResponses));
@@ -128,10 +139,11 @@
 		const closesLabel = closes === null ? null
 			: formatCalendarDate(calendarDate(new Date(closes - 1000), poll.timezone), { weekday: 'short', month: 'short', day: 'numeric' });
 		return [
-			isCreator ? 'You host' : host ? `Hosted by ${participantName(host)}` : null,
+			isCreator ? 'You host' : host ? (answering ? participantName(host) : `Hosted by ${participantName(host)}`) : null,
 			poll.location,
-			$currentPollParticipants.length > 0 ? answeredLabel($currentPollParticipants) : null,
-			closes !== null ? `${closes <= now ? 'closed' : 'closes'} ${closesLabel}` : null
+			// The swipe flow counts the viewer's own answers instead.
+			$currentPollParticipants.length > 0 && !(answering && !isCreator) ? answeredLabel($currentPollParticipants) : null,
+			closes !== null ? `${closes <= now ? 'closed' : answering && !isCreator ? 'answer by' : 'closes'} ${closesLabel}` : null
 		].filter(Boolean).join(' · ');
 	});
 	const closingSoon = $derived($currentPoll?.status === 'active' && closesAt !== null
@@ -145,7 +157,7 @@
 			account = value?.id ?? null;
 			editor.setOwner(value?.id ?? null);
 			pageSession.invalidate();
-			joiningPoll = false; joinError = ''; anonymousName = ''; commentError = '';
+			joiningPoll = false; joinError = ''; anonymousName = '';
 			leavingPoll = false; leaveError = '';
 			selectingFinalDate = false; changingDay = false; chosenTab = null; editingPoll = null;
 		});
@@ -157,6 +169,7 @@
 	onDestroy(() => {
 		pageSession.invalidate();
 		clearInterval(clockTimer);
+		clearTimeout(flashTimer);
 		editor.invalidate();
 		detail?.dispose();
 	});
@@ -178,7 +191,7 @@
 
 	// The editor ignores refreshes while dirty, so background refreshes cannot replace a draft.
 	$effect(() => {
-		editor.setOwner($user?.id ?? ($currentGuest ? `guest:${$currentGuest.participantId}` : null));
+		editor.setOwner(editorOwner);
 		editor.initialize($currentAvailability);
 	});
 
@@ -196,14 +209,7 @@
 		}
 	});
 
-	// Calendar suggestions are edits, never server-confirmed responses.
-	$effect(() => {
-		if ($calendarConflicts.size > 0 && myParticipant && canRespond && !savingResponses) {
-			for (const conflictId of $calendarConflicts) {
-				if (!localResponses[conflictId]) editor.setResponse(conflictId, 'unavailable');
-			}
-		}
-	});
+	// Calendar conflicts are information only: they never pick or block an answer.
 
 	// All-day options are calendar dates in the poll's zone; timed options are
 	// instants shown in the viewer's zone.
@@ -273,29 +279,241 @@
 		}
 	}
 
-	function setResponse(timeOptionId: string, status: AvailabilityStatus) {
-		editor.setResponse(timeOptionId, status);
+	// The swipe flow. The editor holds the draft and the saved response; this holds the stack.
+	let swipeStack: SwipeStack | undefined = $state();
+	let finished: FinishedAnswers | undefined = $state();
+	let answerHistory = $state<string[]>([]);
+	let finishedThisVisit = $state(false);
+	let openRow = $state<string | null>(null);
+	// Choices made on this visit; until then each follows from what the screen opened with.
+	let stackChoice = $state<{ key: string; ids: string[] } | null>(null);
+	let answersOpenChoice = $state<{ key: string; open: boolean } | null>(null);
+	let commentOpenChoice = $state<{ key: string; open: boolean } | null>(null);
+	let flash = $state(false);
+	let flashTimer: ReturnType<typeof setTimeout> | undefined;
+	let announcement = $state('');
+	let visitKey = '';
+	let leaving = false;
+	let sentOnHide = false;
+
+	const editorOwner = $derived($user?.id ?? ($currentGuest ? `guest:${$currentGuest.participantId}` : null));
+	const viewerZone = currentZone();
+	const optionCards = $derived(new Map($currentPollTimeOptions.map((option, index) =>
+		[option.id, optionCard(option, index + 1, $currentPoll?.timezone ?? viewerZone, viewerZone)])));
+	const savedStatuses = $derived(new Map(($editor.snapshot?.responses ?? []).map(response => [response.time_option_id, response.status])));
+	const hasSavedResponse = $derived(savedStatuses.size > 0);
+	// The stack belongs to a person, a poll and its options. Until this visit changes it, it is the
+	// unanswered options, in the order an unfinished visit left them.
+	const responderKey = $derived(canRespond && editorOwner ? `${editorOwner}:${pollId}` : '');
+	const stackKeyNow = $derived(responderKey ? `${responderKey}:${$currentPollTimeOptions.map(option => option.id).join(',')}` : '');
+	const stackIds = $derived(stackChoice && stackChoice.key === stackKeyNow
+		? stackChoice.ids
+		: responderKey && editorOwner
+			? stackOrder($currentPollTimeOptions, new Set(Object.keys(localResponses)), readStoredStack(browserStorage(), stackKey(editorOwner, pollId)))
+			: []);
+	// Coming back to a saved response opens Your answers; finishing the stack leaves it closed.
+	const answersOpen = $derived(answersOpenChoice?.key === responderKey ? answersOpenChoice.open : !finishedThisVisit);
+	// A restored draft with a changed comment shows its field.
+	const commentOpen = $derived(commentOpenChoice?.key === responderKey ? commentOpenChoice.open
+		: commentChanged(localComment, $editor.snapshot?.comment));
+	const setStack = (ids: string[]) => { stackChoice = { key: stackKeyNow, ids }; };
+	const setAnswersOpen = (open: boolean) => { answersOpenChoice = { key: responderKey, open }; };
+	const setCommentOpen = (open: boolean) => { commentOpenChoice = { key: responderKey, open }; };
+	const inStack = $derived(canRespond && stackIds.length > 0);
+	const answeredCount = $derived($currentPollTimeOptions.filter(option => localResponses[option.id]).length);
+	const returning = $derived(hasSavedResponse && !finishedThisVisit);
+	const dirtyCount = $derived(hasSavedResponse && $editor.snapshot
+		? unsavedChangeCount(localResponses, $editor.snapshot.responses, localComment, $editor.snapshot.comment)
+		: 0);
+	const hostName = $derived.by(() => {
+		const host = $currentPollParticipants.find(participant => participant.user_id === $currentPoll?.creator_id);
+		return host ? participantName(host) : 'the host';
+	});
+	const stackCards = $derived(stackIds.flatMap(id => {
+		const card = optionCards.get(id);
+		return card ? [{ card, calendar: cardCalendar({
+			connected: $calendarEnabled, loading: $calendarLoading, busy: $calendarConflicts.has(id),
+			unchecked: $calendarUnchecked.has(id), intervals: $calendarBusy.get(id) ?? [], viewerZone
+		}) }] : [];
+	}));
+	const answerRows = $derived($currentPollTimeOptions.flatMap(option => {
+		const status = localResponses[option.id]?.status;
+		const card = optionCards.get(option.id);
+		return status && card ? [{ card, status, saved: savedStatuses.get(option.id) ?? null }] : [];
+	}));
+	const savedLabel = $derived.by(() => {
+		const date = savedDateLabel($editor.snapshot?.responses ?? [], viewerZone);
+		return date ? `Saved ${date}` : null;
+	});
+	const showSaveBar = $derived(canRespond && hasSavedResponse && !inStack
+		&& (dirtyCount > 0 || flash || (!!$editor.error && $editor.dirty && !$editor.conflict)));
+
+	// A new person or poll starts a new visit.
+	$effect(() => {
+		if (responderKey === visitKey) return;
+		visitKey = responderKey;
+		answerHistory = [];
+		finishedThisVisit = false;
+		openRow = null;
+	});
+
+	function browserStorage() {
+		try { return typeof localStorage === 'undefined' ? undefined : localStorage; } catch { return undefined; }
 	}
 
-	function validateComment(value: string) {
-		if (value.length > MAX_COMMENT_LENGTH) {
-			commentError = `Comment must be ${MAX_COMMENT_LENGTH} characters or less`;
-			return false;
+	function rememberStack() {
+		if (editorOwner) writeStoredStack(browserStorage(), stackKey(editorOwner, pollId), stackIds);
+	}
+
+	// A message the screen reader reads once, even when it repeats the last one.
+	async function announce(message: string) {
+		announcement = '';
+		await tick();
+		announcement = message;
+	}
+
+	const nextLabel = (id: string | undefined) => {
+		const card = id ? optionCards.get(id) : undefined;
+		return card ? `${card.long}, ${spokenTime(card.time)}` : '';
+	};
+
+	async function answerCard(id: string, status: AvailabilityStatus) {
+		dismissLeaveToast(pollId);
+		editor.setResponse(id, status);
+		setStack(stackIds.filter(other => other !== id));
+		answerHistory = [...answerHistory, id];
+		rememberStack();
+		const total = $currentPollTimeOptions.length;
+		if (stackIds.length > 0) {
+			void announce(`${statusLabels[status]}. Next: ${nextLabel(stackIds[0])}. ${answeredCount} of ${total} answered.`);
+			return;
 		}
-		commentError = '';
-		return true;
+		// The last card saves the whole response in one call; there is no submit step.
+		finishedThisVisit = true;
+		setAnswersOpen(false);
+		await tick();
+		finished?.focusHeading();
+		const saved = await editor.save();
+		void announce(saved ? `All ${total} answered. Your availability is saved.` : "Couldn't save. Try again.");
 	}
 
-	function handleCommentChange(value: string) {
+	async function undoAnswer() {
+		const id = answerHistory.at(-1);
+		if (!id || !inStack) return;
+		answerHistory = answerHistory.slice(0, -1);
+		editor.clearResponse(id);
+		swipeStack?.settleWithoutAnimation();
+		setStack([id, ...stackIds]);
+		rememberStack();
+		const card = optionCards.get(id);
+		void announce(`Undid ${card?.long ?? 'the last answer'}. Answer it again.`);
+		await tick();
+		swipeStack?.focusTop();
+	}
+
+	function skipCard() {
+		if (stackIds.length < 2) {
+			void announce('Last option');
+			return;
+		}
+		swipeStack?.settleWithoutAnimation();
+		setStack(skipped(stackIds));
+		rememberStack();
+		void announce(`Skipped. Next: ${nextLabel(stackIds[0])}.`);
+	}
+
+	function pickAnswer(id: string, status: AvailabilityStatus) {
+		dismissLeaveToast(pollId);
+		flash = false;
+		editor.setResponse(id, status);
+		const snapshot = get(editor).snapshot;
+		const count = snapshot ? unsavedChangeCount(get(editor).responses, snapshot.responses, get(editor).comment, snapshot.comment) : 0;
+		void announce(`${statusLabels[status]}. ${unsavedLabel(count)}.`);
+	}
+
+	function changeComment(value: string) {
+		dismissLeaveToast(pollId);
+		flash = false;
 		editor.setComment(value);
-		validateComment(value);
 	}
 
-	async function saveResponses() {
-		if (!canRespond || !validateComment(localComment)) return;
-		await editor.save();
+	async function updateResponse() {
+		if (!canRespond || $editor.saving) return;
+		if (await editor.save()) {
+			openRow = null;
+			setCommentOpen(false);
+			clearTimeout(flashTimer);
+			flash = true;
+			flashTimer = setTimeout(() => { flash = false; }, 2500);
+			void announce('Response updated.');
+		}
 	}
 
+	function discardChanges() {
+		editor.revert();
+		openRow = null;
+		setCommentOpen(false);
+		void announce('Changes discarded.');
+	}
+
+	async function retryStackSave() {
+		if (await editor.save()) void announce(`All ${$currentPollTimeOptions.length} answered. Your availability is saved.`);
+	}
+
+	// Leaving with unsaved changes saves them in one call, with an Undo on the next screen.
+	const needsLeaveSave = () => canRespond && hasSavedResponse && !inStack && dirtyCount > 0
+		&& !$editor.saving && !$editor.conflict;
+
+	async function saveOnLeave() {
+		const previous = get(editor).snapshot;
+		const leftPollId = pollId;
+		const saved = previous ? await editor.save() : false;
+		const current = get(editor).snapshot;
+		if (saved && previous && current) {
+			showLeaveToast({ kind: 'updated', pollId: leftPollId, undo: async () => {
+				try { await saveAvailability(undoSave(previous, current)); return true; } catch { return false; }
+			} });
+		} else {
+			showLeaveToast({ kind: 'failed', pollId: leftPollId });
+		}
+	}
+
+	beforeNavigate(navigation => {
+		if (navigation.willUnload || leaving || !needsLeaveSave() || !navigation.to) return;
+		const target = navigation.to.url;
+		navigation.cancel();
+		leaving = true;
+		void saveOnLeave().then(() => goto(target)).finally(() => { leaving = false; });
+	});
+
+	// Closing the tab or hiding the page cancels ordinary requests, so the save goes with keepalive.
+	// Its request ID is the pending save's, so a later retry replays it rather than saving twice.
+	function saveOnHide() {
+		if (!needsLeaveSave()) return;
+		const operation = editor.pendingSave();
+		if (!operation) return;
+		saveAvailabilityOnUnload(operation, get(session)?.access_token ?? null);
+		sentOnHide = true;
+	}
+
+	function visibilityChanged() {
+		if (document.visibilityState === 'hidden') saveOnHide();
+		else if (sentOnHide) {
+			// Back on the page: confirm the save sent while hidden. The same request replays.
+			sentOnHide = false;
+			if (needsLeaveSave()) void updateResponse();
+		}
+	}
+
+	function seeResults() {
+		goto(`/polls/${pollId}/results`);
+	}
+
+	// The save bar slides up over 200 ms, or fades under reduced motion.
+	function barMotion(node: Element) {
+		const reduced = typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+		return reduced ? fade(node, { duration: 200 }) : fly(node, { y: 80, duration: 200 });
+	}
 	async function closePoll() {
 		if (confirm('Are you sure you want to close this poll? Once closed, participants will no longer be able to submit or modify their availability.')) {
 			await updatePollStatus(pollId, 'closed');
@@ -314,6 +532,7 @@
 
 	// Leaving the results also leaves a day change, so the "It's set" card comes back.
 	function selectTab(next: PollTab) {
+		if (next === 'results' && tab === 'answers' && needsLeaveSave()) void saveOnLeave();
 		chosenTab = next;
 		if (next === 'answers') changingDay = false;
 	}
@@ -447,7 +666,10 @@
 	</div>
 {/snippet}
 
-<div class="poll-detail" class:has-save-bar={canRespond && tab === 'answers'}>
+<svelte:window onpagehide={saveOnHide} />
+<svelte:document onvisibilitychange={visibilityChanged} />
+
+<div class="poll-detail" class:has-save-bar={showSaveBar && tab === 'answers'}>
 	{#if $calendarStatusError}
 		<p role="status">{$calendarStatusError}</p>
 		{#if $calendarUnchecked.size > 0}
@@ -481,6 +703,12 @@
 					Your polls
 				</a>
 				<div class="header-actions">
+					{#if inStack}
+						<button class="btn quiet undo" aria-label="Undo last answer" onclick={undoAnswer} disabled={answerHistory.length === 0}>
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14L4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" /></svg>
+							Undo
+						</button>
+					{/if}
 					<!-- A picked day closes the poll, and a closed poll's link opens only for people already in it. -->
 					{#if $currentPoll.status === 'active'}
 						<button class="btn quiet" onclick={openShare}>Share</button>
@@ -525,79 +753,79 @@
 			<p class="closed-notice">This poll is no longer accepting responses.</p>
 		{/if}
 
-		<div class="tabs" role="tablist" aria-label="Poll views">
-			<button id="tab-answers" role="tab" aria-selected={tab === 'answers'} aria-controls="panel-answers"
-				tabindex={tab === 'answers' ? 0 : -1} onclick={() => selectTab('answers')} onkeydown={tabKeydown}>Your answers</button>
-			<button id="tab-results" role="tab" aria-selected={tab === 'results'} aria-controls="panel-results"
-				tabindex={tab === 'results' ? 0 : -1} onclick={() => selectTab('results')} onkeydown={tabKeydown}>Results</button>
-		</div>
+		{#if showTabs}
+			<div class="tabs" role="tablist" aria-label="Poll views">
+				<button id="tab-answers" role="tab" aria-selected={tab === 'answers'} aria-controls="panel-answers"
+					tabindex={tab === 'answers' ? 0 : -1} onclick={() => selectTab('answers')} onkeydown={tabKeydown}>Your answers</button>
+				<button id="tab-results" role="tab" aria-selected={tab === 'results'} aria-controls="panel-results"
+					tabindex={tab === 'results' ? 0 : -1} onclick={() => selectTab('results')} onkeydown={tabKeydown}>Results</button>
+			</div>
+		{/if}
 
 		{#if tab === 'answers'}
-			<div id="panel-answers" class="panel" role="tabpanel" aria-labelledby="tab-answers">
-				<h2 class="visually-hidden">Time options</h2>
-				<div class="time-options-card">
-					{#each $currentPollTimeOptions as option (option.id)}
-						<TimeOptionRow
-							{option}
-							pollZone={$currentPoll.timezone}
-							now={new Date(now)}
-							calendarStatus={$calendarConflicts.has(option.id) ? 'busy' : $calendarUnchecked.has(option.id) ? 'unchecked' : 'free'}
-							conflictWindowLabel={conflictWindowLabel(windowMinutes)}
-							summary={summaries?.get(option.id) ?? null}
-							showTallies={true /* No poll setting hides the tally yet. */}
-							{canRespond}
-							disabled={savingResponses}
-							response={localResponses[option.id]?.status}
-							onrespond={status => setResponse(option.id, status)}
-							onshowresponses={() => showResponses(option)}
+			<div id="panel-answers" class="panel" role={showTabs ? 'tabpanel' : undefined} aria-labelledby={showTabs ? 'tab-answers' : undefined}>
+				{#if canRespond}
+					{#if !returning || inStack}
+						<p class="progress" role="status">{answeredCount} of {$currentPollTimeOptions.length} answered</p>
+					{/if}
+					{#if $editor.conflict}
+						<div class="conflict" role="alert">
+							<p>Your answers changed on another device</p>
+							<div class="conflict-actions">
+								<button class="btn secondary" onclick={() => editor.useLatest()} disabled={savingResponses}>Use the latest</button>
+								<button class="btn primary" onclick={() => editor.keepMine()} disabled={savingResponses}>Keep mine</button>
+							</div>
+						</div>
+					{/if}
+					{#if $editor.error && !$editor.conflict && !savingResponses}
+						<p class="error" role="alert">{$editor.error}</p>
+					{/if}
+					{#if inStack}
+						<SwipeStack bind:this={swipeStack} cards={stackCards} total={$currentPollTimeOptions.length} onanswer={answerCard} onskip={skipCard} />
+					{:else}
+						<FinishedAnswers
+							bind:this={finished}
+							bind:answersOpen={() => answersOpen, setAnswersOpen}
+							bind:openRow
+							bind:commentOpen={() => commentOpen, setCommentOpen}
+							{returning}
+							saving={savingResponses}
+							stackSaveError={!hasSavedResponse && !savingResponses}
+							{savedLabel}
+							rows={answerRows}
+							{hostName}
+							draftComment={localComment}
+							savedComment={$editor.snapshot?.comment ?? null}
+							onpick={pickAnswer}
+							oncomment={changeComment}
+							onretry={retryStackSave}
+							onresults={seeResults}
 						/>
-					{/each}
-				</div>
-				{#if $availabilityLoadError}
+					{/if}
+				{:else if answering && $availabilityLoadError}
 					<p class="error" role="alert">{$availabilityLoadError}</p>
 					<button class="btn secondary" onclick={() => detail?.load(pollId)}>Retry loading responses</button>
-				{/if}
-				{#if $editor.error}
-					<p class="error" role="alert">{$editor.error}</p>
-				{/if}
-				{#if $editor.saved}
-					<p role="status">Responses saved.</p>
-				{/if}
-				{#if $editor.conflict}
-					<button class="btn secondary" onclick={editor.reloadAfterConflict} disabled={savingResponses}>
-						Reload saved version and keep my draft
-					</button>
-				{/if}
-				{#if $editor.dirty && $editor.snapshot && $editor.error && !$editor.conflict}
-					<details>
-						<summary>Latest saved responses</summary>
-						{#each $editor.snapshot.responses as response}
-							{@const option = $currentPollTimeOptions.find(option => option.id === response.time_option_id)}
-							<p>{option ? formatOptionDate(option, { weekday: 'short', month: 'short', day: 'numeric' }) : ''}: {response.status}</p>
+				{:else if answering}
+					<p class="loading-answers">Loading your answers…</p>
+				{:else}
+					<h2 class="visually-hidden">Time options</h2>
+					<div class="time-options-card">
+						{#each $currentPollTimeOptions as option (option.id)}
+							<TimeOptionRow
+								{option}
+								pollZone={$currentPoll.timezone}
+								now={new Date(now)}
+								calendarStatus={$calendarConflicts.has(option.id) ? 'busy' : $calendarUnchecked.has(option.id) ? 'unchecked' : 'free'}
+								conflictWindowLabel={conflictWindowLabel(windowMinutes)}
+								summary={summaries?.get(option.id) ?? null}
+								showTallies={true /* No poll setting hides the tally yet. */}
+								canRespond={false}
+								disabled={true}
+								response={localResponses[option.id]?.status}
+								onrespond={() => {}}
+								onshowresponses={() => showResponses(option)}
+							/>
 						{/each}
-						<p>Comment: {$editor.snapshot.comment || 'None'}</p>
-					</details>
-				{/if}
-				{#if canRespond}
-					<div class="comment-section">
-						<div class="comment-header">
-							<label for="participant-comment" class="comment-label">Note for the group (optional)</label>
-							<span class="comment-count">{localComment.length}/{MAX_COMMENT_LENGTH}</span>
-						</div>
-						<textarea
-							id="participant-comment"
-							value={localComment}
-							onchange={(e) => handleCommentChange(e.currentTarget.value)}
-							oninput={(e) => handleCommentChange(e.currentTarget.value)}
-							placeholder="I can bring snacks"
-							rows="2"
-							class="comment-textarea"
-							maxlength={MAX_COMMENT_LENGTH}
-							disabled={savingResponses}
-						></textarea>
-						{#if commentError}
-							<p class="comment-error">{commentError}</p>
-						{/if}
 					</div>
 				{/if}
 			</div>
@@ -644,15 +872,22 @@
 			{leaveError}
 		/>
 
-		{#if canRespond && tab === 'answers'}
-			{@const left = $currentPollTimeOptions.filter(option => !localResponses[option.id]).length}
-			<div class="save-bar">
-				<p>{left === 0 ? 'All dates answered' : `${left} ${left === 1 ? 'date' : 'dates'} left to answer`}</p>
-				<button class="btn primary" onclick={saveResponses} disabled={savingResponses || $editor.conflict}>
-					{savingResponses ? 'Saving...' : $editor.error ? 'Retry Save' : 'Save answers'}
-				</button>
+		{#if showSaveBar && tab === 'answers'}
+			<div class="save-bar" role="region" aria-label="Unsaved changes" transition:barMotion>
+				{#if flash && dirtyCount === 0}
+					<p class="saved-flash"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Response updated</p>
+				{:else}
+					<p class="unsaved" aria-live="polite">{$editor.error && !savingResponses ? "Couldn't save. Try again" : unsavedLabel(dirtyCount)}</p>
+					<div class="save-bar-buttons">
+						<button class="btn secondary" onclick={discardChanges} disabled={savingResponses}>Discard</button>
+						<button class="btn primary" onclick={updateResponse} disabled={savingResponses}>
+							{savingResponses ? 'Saving…' : $editor.error ? 'Try again' : 'Update response'}
+						</button>
+					</div>
+				{/if}
 			</div>
 		{/if}
+		<p class="visually-hidden" aria-live="polite">{announcement}</p>
 
 		<dialog class="share-dialog" bind:this={shareDialog} aria-labelledby="share-dialog-title" onclose={() => { shareOpen = false; }}>
 			<div class="share-dialog-head">
@@ -836,38 +1071,47 @@
 		border-top: 1px solid var(--mf-line);
 	}
 
-	.comment-section {
-		display: flex;
-		flex-direction: column;
-		gap: 6px;
-	}
-
-	.comment-header {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-	}
-
-	.comment-label {
+	.progress {
+		margin: 0;
 		font-size: 0.875rem;
+		line-height: 20px;
 		font-weight: 600;
 	}
 
-	.comment-count {
-		font-size: 0.75rem;
+	.loading-answers {
+		margin: 0;
 		color: var(--mf-muted);
 	}
 
-	.comment-textarea {
-		width: 100%;
-		font-size: 0.9375rem;
-		resize: vertical;
+	.undo {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
 	}
 
-	.comment-error {
-		font-size: 0.8125rem;
-		color: var(--mf-danger);
+	.undo:disabled {
+		opacity: 0.4;
+	}
+
+	.conflict {
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 12px 14px;
+		border-radius: var(--mf-radius-field);
+		background: var(--mf-warn-bg);
+		color: var(--mf-warn-ink);
+	}
+
+	.conflict p {
 		margin: 0;
+		font-weight: 600;
+	}
+
+	.conflict-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 	}
 
 	/* The save bar stays at the bottom of the window while the answers scroll. */
@@ -876,8 +1120,8 @@
 		inset: auto 0 0;
 		z-index: 10;
 		display: flex;
-		align-items: center;
-		gap: 14px;
+		flex-direction: column;
+		gap: 10px;
 		max-width: 640px;
 		margin: 0 auto;
 		padding: 12px 1.25rem calc(16px + env(safe-area-inset-bottom));
@@ -896,16 +1140,49 @@
 		}
 	}
 
-	.save-bar p {
-		flex: 1;
+	.save-bar .unsaved {
 		margin: 0;
 		font-size: 0.875rem;
-		color: var(--mf-muted);
+		line-height: 20px;
+		font-weight: 600;
 	}
 
-	.save-bar .btn {
-		min-height: 52px;
-		padding: 0 26px;
+	.save-bar-buttons {
+		display: flex;
+		gap: 10px;
+	}
+
+	.save-bar-buttons .btn {
+		min-height: 48px;
+	}
+
+	.save-bar-buttons .secondary {
+		flex: 1;
+	}
+
+	.save-bar-buttons .primary {
+		flex: 2;
+	}
+
+	/* At large text sizes the two buttons stack full width. */
+	@media (max-width: 340px) {
+		.save-bar-buttons {
+			flex-direction: column;
+		}
+	}
+
+	.saved-flash {
+		margin: 0;
+		min-height: 48px;
+		border-radius: 12px;
+		background: var(--mf-pine-tint);
+		color: var(--mf-pine);
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 8px;
+		font-size: 0.9375rem;
+		font-weight: 600;
 	}
 
 	.changing {

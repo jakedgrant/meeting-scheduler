@@ -124,7 +124,7 @@ async function fixture(t, { browser = true } = {}) {
     plugins: [{ name: 'offline-session', setup(b) {
       // The layout's stylesheets and fonts are for the browser; the server render needs none.
       b.onResolve({ filter: /\.css$|^@fontsource(-variable)?\// }, () => ({ path: 'stylesheet', namespace: 'fixture' }));
-      b.onResolve({ filter: /^\$lib\// }, args => args.path.endsWith('favicon.svg') ? { path: 'favicon', namespace: 'fixture' } : args.path === '$lib/supabase' ? { path: 'supabase', namespace: 'fixture' } : { path: join(lib, `${args.path.slice(5)}.ts`) });
+      b.onResolve({ filter: /^\$lib\// }, args => args.path.endsWith('favicon.svg') ? { path: 'favicon', namespace: 'fixture' } : args.path === '$lib/supabase' ? { path: 'supabase', namespace: 'fixture' } : { path: join(lib, args.path.endsWith('.svelte') ? args.path.slice(5) : `${args.path.slice(5)}.ts`) });
       b.onResolve({ filter: /^\$app\/environment$/ }, () => ({ path: 'environment', namespace: 'fixture' }));
       b.onResolve({ filter: /^@supabase\/supabase-js$/ }, () => ({ path: 'real-sdk', namespace: 'fixture' }));
       b.onResolve({ filter: /^@revenuecat\/purchases-js$/ }, () => ({ path: 'provider', namespace: 'fixture' }));

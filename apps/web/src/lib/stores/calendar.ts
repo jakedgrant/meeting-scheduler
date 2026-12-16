@@ -8,6 +8,8 @@ import type { ConflictWindowMinutes } from '$lib/conflict-window'
 export const calendarEnabled = writable(false)
 export const calendarLoading = writable(false)
 export const calendarConflicts = writable<Set<string>>(new Set())
+/** Each busy option's free/busy intervals, when the check returned them. Times only, never event details. */
+export const calendarBusy = writable<Map<string, { start: string; end: string }[]>>(new Map())
 /** Options the last check could not cover; see docs/calendar-coverage.md (F16). */
 export const calendarUnchecked = writable<Set<string>>(new Set())
 /** What the last successful check read, for example "primary calendar". */
@@ -49,6 +51,7 @@ function reset(account: string | null) {
 
 function clearConflictResults() {
   calendarConflicts.set(new Set())
+  calendarBusy.set(new Map())
   calendarUnchecked.set(new Set())
   calendarCoverage.set(null)
 }
@@ -160,6 +163,22 @@ export async function disableCalendarIntegration() {
   }
 }
 
+/** The intervals a check returned for its busy options; an older backend sends none. */
+function busyIntervals(value: unknown, ids: string[]): Map<string, { start: string; end: string }[]> {
+  const intervals = new Map<string, { start: string; end: string }[]>()
+  if (!value || typeof value !== 'object') return intervals
+  for (const id of ids) {
+    const list = (value as Record<string, unknown>)[id]
+    if (!Array.isArray(list)) continue
+    const valid = list.filter((entry): entry is { start: string; end: string } =>
+      typeof entry?.start === 'string' && typeof entry?.end === 'string'
+      && !Number.isNaN(Date.parse(entry.start)) && !Number.isNaN(Date.parse(entry.end)))
+    if (valid.length) intervals.set(id, valid.map(({ start, end }) => ({ start, end }))
+      .sort((a, b) => Date.parse(a.start) - Date.parse(b.start)))
+  }
+  return intervals
+}
+
 /**
  * Checks the options against the primary Google Calendar. windowMinutes widens
  * timed options; all-day options are dates and are never widened.
@@ -194,6 +213,7 @@ export async function checkCalendarConflicts(timeOptions: PollTimeOption[], wind
       throw new Error('Calendar conflicts could not be checked.')
     }
     calendarConflicts.set(new Set(data.conflictingIds))
+    calendarBusy.set(busyIntervals(data.busyByOption, data.conflictingIds))
     calendarUnchecked.set(new Set())
     calendarCoverage.set('primary calendar')
   } catch {

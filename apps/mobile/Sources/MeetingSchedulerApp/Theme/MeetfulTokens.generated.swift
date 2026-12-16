@@ -42,8 +42,20 @@ enum MeetfulPalette {
     static let no = adaptive(light: 0xC9CDCA, dark: 0x4A5350)
     /// Icons and text on no.
     static let onNo = adaptive(light: 0x1C2321, dark: 0xEEF0EC)
+    /// Maybe text and outlines on card backgrounds.
+    static let maybeInk = adaptive(light: 0x9A5B0B, dark: 0xF2A65A)
+    /// Unavailable swipe tint.
+    static let unavailable = adaptive(light: 0x7D8682, dark: 0x6E7773)
+    /// Unavailable text and outlines on card backgrounds.
+    static let unavailableInk = adaptive(light: 0x5C6662, dark: 0xC3CAC6)
+    /// Available answer pills.
+    static let yesTint = adaptive(light: 0xE4ECFB, dark: 0x1E2A44)
+    /// Maybe answer pills.
+    static let maybeTint = adaptive(light: 0xFCEBD5, dark: 0x3A2E14)
     /// Warning banners.
     static let warnBg = adaptive(light: 0xFFF1D6, dark: 0x3A2E14)
+    /// Text on warning banners, such as calendar conflicts.
+    static let warnInk = adaptive(light: 0x7A5200, dark: 0xF4C46A)
     /// Errors and destructive actions.
     static let danger = adaptive(light: 0xB3261E, dark: 0xF2B8B5)
     /// Text on danger.
@@ -103,8 +115,20 @@ extension ShapeStyle where Self == Color {
     static var mfNo: Color { MeetfulPalette.no }
     /// Icons and text on no.
     static var mfOnNo: Color { MeetfulPalette.onNo }
+    /// Maybe text and outlines on card backgrounds.
+    static var mfMaybeInk: Color { MeetfulPalette.maybeInk }
+    /// Unavailable swipe tint.
+    static var mfUnavailable: Color { MeetfulPalette.unavailable }
+    /// Unavailable text and outlines on card backgrounds.
+    static var mfUnavailableInk: Color { MeetfulPalette.unavailableInk }
+    /// Available answer pills.
+    static var mfYesTint: Color { MeetfulPalette.yesTint }
+    /// Maybe answer pills.
+    static var mfMaybeTint: Color { MeetfulPalette.maybeTint }
     /// Warning banners.
     static var mfWarnBg: Color { MeetfulPalette.warnBg }
+    /// Text on warning banners, such as calendar conflicts.
+    static var mfWarnInk: Color { MeetfulPalette.warnInk }
     /// Errors and destructive actions.
     static var mfDanger: Color { MeetfulPalette.danger }
     /// Text on danger.

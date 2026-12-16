@@ -12,6 +12,8 @@ if (!supabaseUrl || !supabaseAnonKey) {
 export const ownedAuth = createOwnedAuth({ url: supabaseUrl, key: supabaseAnonKey,
   storage: browser ? browserAuthStorage() : memoryAuthStorage(), autoRefresh: browser })
 export const supabase = ownedAuth.client
+/** For requests that must outlive the page, such as a save sent while it closes (fetch keepalive). */
+export const supabaseRest = { url: supabaseUrl as string, key: supabaseAnonKey as string }
 
 // Row types come from the migrations; see database.types.ts.
 export type PollStatus = Enums<'poll_status'>

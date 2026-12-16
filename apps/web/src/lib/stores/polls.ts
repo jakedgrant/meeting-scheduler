@@ -682,6 +682,15 @@ async function loadCurrentAvailability(pollId: string, participantId: string, ge
 }
 
 // The complete draft and comment commit together. Never apply optimistic rows.
+/** The save command's arguments, with the guest capability when there is one; throws without access. */
+export function availabilityRpcArgs(save: AvailabilitySave) {
+  return {
+    poll_uuid: save.pollId, request_id: save.requestId,
+    expected_version: save.expectedVersion, responses: save.responses, comment: save.comment,
+    ...availabilityIdentity(save.pollId, save.participantId)
+  }
+}
+
 export async function saveAvailability(save: AvailabilitySave): Promise<AvailabilitySnapshot> {
   detailRevision++
   const identity = identityGeneration

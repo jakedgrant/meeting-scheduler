@@ -1015,9 +1015,11 @@ Deno.test("the conflict window widens timed options, asks FreeBusy for the widen
   equal((await service.conflicts(identity, options, 15)).conflictingIds, []);
   // Widened intervals stay half-open: ending exactly 30 minutes before is outside a 30-minute window.
   equal((await service.conflicts(identity, options, 30)).conflictingIds, []);
-  equal((await service.conflicts(identity, options, 60)).conflictingIds, [
-    "slot",
-  ]);
+  const widenedCheck = await service.conflicts(identity, options, 60);
+  equal(widenedCheck.conflictingIds, ["slot"]);
+  // The busy interval comes back with its option, so clients can show when the calendar is busy.
+  equal(Object.keys(widenedCheck.busyByOption), ["slot"]);
+  equal(widenedCheck.busyByOption.slot.length, 1);
   equal(range, {
     timeMin: "2026-11-02T14:00:00.000Z",
     timeMax: "2026-11-03T15:00:00.000Z",

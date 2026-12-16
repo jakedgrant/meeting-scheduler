@@ -7,6 +7,7 @@
 	import '@fontsource-variable/bricolage-grotesque/opsz.css';
 	import '$lib/styles/app.css';
 	import { designTokens } from '$lib/design-tokens';
+	import LeaveToast from '$lib/components/LeaveToast.svelte';
 
 	let { children } = $props();
 
@@ -29,6 +30,7 @@
 {:else}
 	{@render children()}
 {/if}
+<LeaveToast />
 
 <style>
 	.loading {
