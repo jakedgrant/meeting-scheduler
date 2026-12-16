@@ -397,3 +397,18 @@ struct CardCalendarSection: View {
             .foregroundStyle(Color.mfMuted)
     }
 }
+
+/// An answer as a small colored capsule: "Available", "3 maybe", "You: Unavailable".
+struct StatusPill: View {
+    let text: String
+    let status: AvailabilityStatus
+
+    var body: some View {
+        Text(text)
+            .font(.mfCaption.weight(.semibold))
+            .foregroundStyle(status.stampColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(status.pillBackground, in: Capsule())
+    }
+}

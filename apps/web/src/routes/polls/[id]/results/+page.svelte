@@ -10,8 +10,8 @@
 	import { sessionIdentity } from '$lib/session-scope';
 	import { leaveUndone } from '$lib/leave-save';
 	import { rankTimeOptions, responseSummaries } from '$lib/response-summary';
-	import { answeredLabel, bestOptionId, participantName, waitingLine, yesNamesByOption } from '$lib/poll-results';
-	import { initials, optionCard, spokenTime, statusLabels } from '$lib/swipe-poll';
+	import { answeredLabel, bestOptionId, countsLabel, participantName, waitingLine, yesNamesByOption } from '$lib/poll-results';
+	import { initials, optionCard, spokenTime, statusLabels, type OptionCard } from '$lib/swipe-poll';
 	import { calendarDate, currentZone, formatCalendarDate } from '$lib/date-time';
 
 	// Native share links use uppercase UUIDs; Postgres returns lowercase UUID strings.
@@ -40,8 +40,9 @@
 		const closes = poll.closes_at && poll.status === 'active' ? Date.parse(poll.closes_at) : null;
 		const closesLabel = closes === null ? null
 			: formatCalendarDate(calendarDate(new Date(closes - 1000), poll.timezone), { weekday: 'short', month: 'short', day: 'numeric' });
+		// The page reads the poll fresh each visit, so the time it opened is enough to tell past due.
 		return [poll.title, $currentPollParticipants.length ? answeredLabel($currentPollParticipants) : null,
-			closesLabel ? `closes ${closesLabel}` : null].filter(Boolean).join(' · ');
+			closes !== null ? `${closes <= Date.now() ? 'closed' : 'closes'} ${closesLabel}` : null].filter(Boolean).join(' · ');
 	});
 
 	// "Still waiting on Sam and Priya. Dana picks the final day."
@@ -63,8 +64,7 @@
 		if (mounted && pollId) void detail?.load(pollId);
 	});
 
-	function cardLabel(option: (typeof ranked)[number]) {
-		const card = optionCard(option, positions.get(option.id) ?? 0, $currentPoll?.timezone ?? viewerZone, viewerZone);
+	function cardLabel(option: (typeof ranked)[number], card: OptionCard) {
 		const summary = summaries?.get(option.id);
 		const answer = myAnswers.get(option.id);
 		return [
@@ -119,7 +119,7 @@
 					{@const names = yesNames.get(option.id) ?? []}
 					<!-- One element for screen readers: its label carries the date, counts and your answer. -->
 					<li class="option" class:best>
-						<div class="option-body" role="group" aria-label={cardLabel(option)}>
+						<div class="option-body" role="group" aria-label={cardLabel(option, card)}>
 						<div class="option-head" aria-hidden="true">
 							<div class="when">
 								<h3>{card.short}</h3>
@@ -129,7 +129,7 @@
 						</div>
 						<div aria-hidden="true"><TallyBar {summary} /></div>
 						<div class="counts-row" aria-hidden="true">
-							<p>{#if summary}<strong>{summary.available} yes</strong> · {summary.maybe} maybe · {summary.unavailable} no{:else}Loading…{/if}</p>
+							<p>{#if summary}{countsLabel(summary)}{:else}Loading…{/if}</p>
 							{#if answer}<span class="you {answer}">You: {statusLabels[answer]}</span>{/if}
 						</div>
 						{#if best && names.length}

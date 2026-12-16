@@ -113,14 +113,10 @@ public final class AvailabilityEditor {
     }
 
     /// The saved answers by option, for comparing the draft against.
-    public var savedResponses: [UUID: AvailabilityStatus] {
-        Dictionary(uniqueKeysWithValues: (saved?.responses ?? []).map { ($0.timeOptionId, $0.status) })
-    }
+    public var savedResponses: [UUID: AvailabilityStatus] { saved?.statusesByOption ?? [:] }
 
     private func matches(_ snapshot: AvailabilitySnapshot) -> Bool {
-        let persisted = snapshot.responses.map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
-            .sorted { $0.timeOptionId.uuidString < $1.timeOptionId.uuidString }
-        return answers == persisted && trimmedComment == snapshot.comment
+        answers == snapshot.answers && trimmedComment == snapshot.comment
     }
 
     public func load(pollId: UUID, participantId: UUID, guestToken: String? = nil,
@@ -224,8 +220,8 @@ public final class AvailabilityEditor {
     }
 
     private func adoptDraft(_ snapshot: AvailabilitySnapshot) {
-        responses = Dictionary(uniqueKeysWithValues: snapshot.responses.map { ($0.timeOptionId, $0.status) })
-        notes = Dictionary(uniqueKeysWithValues: snapshot.responses.compactMap { value in value.note.map { (value.timeOptionId, $0) } })
+        responses = snapshot.statusesByOption
+        notes = snapshot.notesByOption
         comment = snapshot.comment ?? ""
     }
 
@@ -244,8 +240,8 @@ public final class AvailabilityEditor {
             if var kept = recovery(accountId: accountId, pollId: request.pollId), kept.pending?.requestId == request.requestId {
                 kept.saved = snapshot
                 kept.pending = nil
-                kept.responses = Dictionary(uniqueKeysWithValues: snapshot.responses.map { ($0.timeOptionId, $0.status) })
-                kept.notes = Dictionary(uniqueKeysWithValues: snapshot.responses.compactMap { value in value.note.map { (value.timeOptionId, $0) } })
+                kept.responses = snapshot.statusesByOption
+                kept.notes = snapshot.notesByOption
                 kept.comment = snapshot.comment ?? ""
                 store(kept, accountId: accountId, pollId: request.pollId)
             }
@@ -269,9 +265,7 @@ public final class AvailabilityEditor {
     ) async throws -> AvailabilitySnapshot {
         let request = SaveAvailabilityRequest(
             pollId: current.pollId,
-            responses: previous.responses
-                .map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
-                .sorted { $0.timeOptionId.uuidString < $1.timeOptionId.uuidString },
+            responses: previous.answers,
             comment: previous.comment,
             expectedVersion: current.version,
             participantId: current.participantId)
@@ -294,5 +288,21 @@ public final class AvailabilityEditor {
     private static func store(_ recovery: Recovery, accountId: UUID, pollId: UUID) {
         guard let data = try? JSONEncoder().encode(recovery) else { return }
         recoveryDefaults.set(data, forKey: recoveryKey(accountId: accountId, pollId: pollId))
+    }
+}
+
+extension AvailabilitySnapshot {
+    /// The saved answers in the order saves send them, for comparing and resending.
+    var answers: [AvailabilityAnswer] {
+        responses.map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
+            .sorted { $0.timeOptionId.uuidString < $1.timeOptionId.uuidString }
+    }
+
+    var statusesByOption: [UUID: AvailabilityStatus] {
+        Dictionary(uniqueKeysWithValues: responses.map { ($0.timeOptionId, $0.status) })
+    }
+
+    var notesByOption: [UUID: String] {
+        Dictionary(uniqueKeysWithValues: responses.compactMap { value in value.note.map { (value.timeOptionId, $0) } })
     }
 }

@@ -51,6 +51,8 @@ fun FinishedAnswers(
     onRetry: () -> Unit,
     onShowResults: () -> Unit,
     onAnnounce: (String) -> Unit,
+    /** A change to an answer or the comment, which ends an earlier leave save's Undo. */
+    onEdit: () -> Unit,
 ) {
     val colors = MeetfulTheme.colors
     val poll = model.poll ?: return
@@ -122,8 +124,7 @@ fun FinishedAnswers(
                 if (answersOpen) {
                     model.timeOptions.filter { model.localResponses.containsKey(it.id) }.forEach { option ->
                         val status = model.localResponses.getValue(option.id)
-                        val saved = model.savedResponses[option.id]
-                        val edited = saved != null && saved != status
+                        val was = model.savedResponses[option.id]?.takeIf { it != status }
                         val date = TimeOptionLabels.date(option, poll.timezone, model.now())
                         val time = TimeOptionLabels.time(option.startTime, option.endTime, option.isAllDay)
                         HorizontalDivider(color = colors.line)
@@ -134,7 +135,7 @@ fun FinishedAnswers(
                                     .heightIn(min = 48.dp)
                                     .clickable(role = Role.Button) { openRow = if (openRow == option.id) null else option.id }
                                     .clearAndSetSemantics {
-                                        contentDescription = if (edited) "$date, $time: ${SwipePoll.label(status)}. Edited, was ${SwipePoll.label(saved!!)}."
+                                        contentDescription = if (was != null) "$date, $time: ${SwipePoll.label(status)}. Edited, was ${SwipePoll.label(was)}."
                                             else "$date, $time: ${SwipePoll.label(status)}"
                                         stateDescription = if (openRow == option.id) "Expanded" else "Collapsed"
                                     },
@@ -143,15 +144,15 @@ fun FinishedAnswers(
                                 Column(Modifier.weight(1f)) {
                                     Text(date, fontWeight = FontWeight.SemiBold, color = colors.ink)
                                     Text(time, style = MaterialTheme.typography.bodySmall, color = colors.muted)
-                                    if (edited) {
-                                        Text("Edited · was ${SwipePoll.label(saved!!)}", style = MaterialTheme.typography.labelSmall, color = colors.warnInk)
+                                    if (was != null) {
+                                        Text("Edited · was ${SwipePoll.label(was)}", style = MaterialTheme.typography.labelSmall, color = colors.warnInk)
                                     }
                                 }
                                 Pill(SwipePoll.label(status), status)
                             }
                             if (openRow == option.id) {
                                 Row(Modifier.selectableGroup(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                    listOf(AvailabilityStatus.AVAILABLE, AvailabilityStatus.MAYBE, AvailabilityStatus.UNAVAILABLE).forEach { choice ->
+                                    AvailabilityStatus.entries.forEach { choice ->
                                         val selected = choice == status
                                         Box(
                                             Modifier
@@ -160,6 +161,7 @@ fun FinishedAnswers(
                                                 .background(if (selected) choice.pillBackground() else colors.sunken, RoundedCornerShape(10.dp))
                                                 .border(2.dp, if (selected) choice.stampColor() else colors.sunken, RoundedCornerShape(10.dp))
                                                 .selectable(selected = selected, enabled = model.canChangeAnswers, role = Role.RadioButton) {
+                                                    onEdit()
                                                     model.pick(choice, option.id)
                                                     onAnnounce("${SwipePoll.label(choice)}. ${SwipePoll.unsavedLabel(model.unsavedChangeCount)}.")
                                                 },
@@ -183,7 +185,7 @@ fun FinishedAnswers(
             commentOpen -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedTextField(
                     value = model.localComment,
-                    onValueChange = model::updateComment,
+                    onValueChange = { onEdit(); model.updateComment(it) },
                     label = { Text("Comment for ${model.hostName}") },
                     minLines = 3,
                     maxLines = 3,

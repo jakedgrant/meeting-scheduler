@@ -422,13 +422,12 @@
 		void announce(`Skipped. Next: ${nextLabel(stackIds[0])}.`);
 	}
 
-	function pickAnswer(id: string, status: AvailabilityStatus) {
+	async function pickAnswer(id: string, status: AvailabilityStatus) {
 		dismissLeaveToast(pollId);
 		flash = false;
 		editor.setResponse(id, status);
-		const snapshot = get(editor).snapshot;
-		const count = snapshot ? unsavedChangeCount(get(editor).responses, snapshot.responses, get(editor).comment, snapshot.comment) : 0;
-		void announce(`${statusLabels[status]}. ${unsavedLabel(count)}.`);
+		await tick();
+		void announce(`${statusLabels[status]}. ${unsavedLabel(dirtyCount)}.`);
 	}
 
 	function changeComment(value: string) {
@@ -790,7 +789,7 @@
 							bind:commentOpen={() => commentOpen, setCommentOpen}
 							{returning}
 							saving={savingResponses}
-							stackSaveError={!hasSavedResponse && !savingResponses}
+							stackSaveError={!hasSavedResponse && !savingResponses && !!$editor.error}
 							{savedLabel}
 							rows={answerRows}
 							{hostName}

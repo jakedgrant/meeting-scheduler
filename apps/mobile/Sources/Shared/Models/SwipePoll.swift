@@ -86,12 +86,6 @@ public enum SwipePoll {
         default: return String(localized: "\(hours) hr \(rest) min", comment: "A duration in hours and minutes")
         }
     }
-
-    /// "Dana" → "D", "Dana Lee" → "DL": the initials an avatar shows.
-    public static func initials(of name: String) -> String {
-        let words = name.split(whereSeparator: \.isWhitespace)
-        return String(words.prefix(2).compactMap(\.first)).uppercased()
-    }
 }
 
 /// What a card's calendar section shows for one time option.

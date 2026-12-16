@@ -754,16 +754,19 @@ class PollDetailModel(
         if (localComment.length > MAX_COMMENT_LENGTH) return null
         // Counts as this screen's save, so coming back while it runs can't start a second one.
         isSaving = true
+        val draft = AvailabilityDraft(localResponses, localComment.trim().ifEmpty { null })
+        val sentComment = localComment
         return LeaveSave(
             session = saveSession,
-            draft = AvailabilityDraft(localResponses, localComment.trim().ifEmpty { null }),
+            draft = draft,
             previous = previous,
             send = { request -> polls.saveAvailability(pollId, request) },
             isCurrent = ::isCurrentAccount,
             onSettled = { saved ->
                 isSaving = false
                 if (saved != null && isCurrentAccount()) {
-                    applySavedAvailability(saved)
+                    // Coming back while it ran (as from Group results) may have changed answers again.
+                    applySavedAvailability(saved, keepLocal = localResponses != draft.responses || localComment != sentComment)
                     rememberDraft()
                 }
             },

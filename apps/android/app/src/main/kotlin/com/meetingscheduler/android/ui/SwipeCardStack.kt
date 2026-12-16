@@ -18,7 +18,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -57,6 +56,7 @@ import com.meetingscheduler.android.models.SwipeCard
 import com.meetingscheduler.android.models.SwipePoll
 import com.meetingscheduler.android.ui.theme.MeetfulRadius
 import com.meetingscheduler.android.ui.theme.MeetfulTheme
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 
 /**
@@ -143,12 +143,12 @@ fun SwipeCardStack(
                                             onDrag = { change, amount ->
                                                 if (flying != null) return@detectDragGestures
                                                 change.consume()
-                                                scope.launch {
+                                                // Undispatched, so the next drag event reads this one's offset.
+                                                scope.launch(start = CoroutineStart.UNDISPATCHED) {
                                                     dx.snapTo(dx.value + amount.x)
                                                     dy.snapTo(dy.value + amount.y)
                                                 }
-                                                val past = SwipePoll.answer(
-                                                    (dx.value + amount.x).toDp().value, (dy.value + amount.y).toDp().value) != null
+                                                val past = SwipePoll.answer(dx.value.toDp().value, dy.value.toDp().value) != null
                                                 if (past && !pastThreshold) view.performHapticFeedback(thresholdHaptic())
                                                 pastThreshold = past
                                             },

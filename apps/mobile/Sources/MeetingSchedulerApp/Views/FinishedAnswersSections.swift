@@ -104,12 +104,7 @@ struct FinishedAnswersSections: View {
     private var chips: some View {
         HStack(spacing: 8) {
             ForEach(SwipePoll.counts(editor.responses), id: \.status) { entry in
-                Text(chipLabel(entry.status, entry.count))
-                    .font(.mfCaption.weight(.semibold))
-                    .foregroundStyle(entry.status.stampColor)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 4)
-                    .background(entry.status.pillBackground, in: Capsule())
+                StatusPill(text: chipLabel(entry.status, entry.count), status: entry.status)
             }
         }
         .accessibilityElement(children: .combine)
@@ -166,12 +161,7 @@ struct FinishedAnswersSections: View {
                         }
                     }
                     Spacer()
-                    Text(status.swipeLabel)
-                        .font(.mfCaption.weight(.semibold))
-                        .foregroundStyle(status.stampColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(status.pillBackground, in: Capsule())
+                    StatusPill(text: status.swipeLabel, status: status)
                 }
                 .contentShape(Rectangle())
             }

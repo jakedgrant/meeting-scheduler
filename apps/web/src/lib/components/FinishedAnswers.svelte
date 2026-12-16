@@ -15,7 +15,6 @@
 		hostName,
 		draftComment,
 		savedComment,
-		disabled = false,
 		answersOpen = $bindable(false),
 		openRow = $bindable(null),
 		commentOpen = $bindable(false),
@@ -34,7 +33,6 @@
 		hostName: string;
 		draftComment: string;
 		savedComment: string | null;
-		disabled?: boolean;
 		answersOpen?: boolean;
 		openRow?: string | null;
 		commentOpen?: boolean;
@@ -132,7 +130,6 @@
 							class="row-button"
 							aria-expanded={open}
 							aria-label={rowLabel(row)}
-							{disabled}
 							onclick={() => { openRow = open ? null : row.card.id; }}
 						>
 							<span class="row-when">
@@ -180,7 +177,6 @@
 				value={draftComment}
 				oninput={event => oncomment(event.currentTarget.value)}
 				placeholder="Saturdays are hard, but I can make weeknights work"
-				{disabled}
 			></textarea>
 			{#if draftComment.length >= COUNTER_FROM}
 				<p class="counter" aria-live="polite">{draftComment.length}/{MAX_COMMENT_LENGTH}</p>
@@ -190,12 +186,12 @@
 		<div class="saved-comment">
 			<div class="saved-comment-head">
 				<span>Your comment</span>
-				<button aria-label="Edit your comment" onclick={openComment} {disabled}>Edit</button>
+				<button aria-label="Edit your comment" onclick={openComment}>Edit</button>
 			</div>
 			<p>{savedComment}</p>
 		</div>
 	{:else}
-		<button class="add-comment" onclick={openComment} {disabled}>
+		<button class="add-comment" onclick={openComment}>
 			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
 			Add a comment
 		</button>

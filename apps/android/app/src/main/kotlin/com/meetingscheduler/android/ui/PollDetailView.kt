@@ -30,7 +30,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
@@ -39,9 +38,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.meetingscheduler.android.services.LeaveSaveCenter
-import kotlinx.datetime.toJavaLocalDate
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.time.Clock
 
 /** The poll screen's two views: the viewer's own answers, and everyone's results. */
@@ -162,8 +158,7 @@ fun PollDetailView(
                         TextButton(
                             onClick = { model.undoLastAnswer()?.let { announce("Undid ${spokenName(it)}. Answer it again.") } },
                             enabled = model.canUndoAnswer,
-                            modifier = Modifier.alpha(if (model.canUndoAnswer) 1f else 0.4f)
-                                .semantics { contentDescription = "Undo last answer" },
+                            modifier = Modifier.semantics { contentDescription = "Undo last answer" },
                         ) { Text("Undo") }
                     } else if (answering && model.unsavedChangeCount > 0) {
                         Button(
@@ -397,6 +392,7 @@ fun PollDetailView(
                                 },
                                 onShowResults = seeResults,
                                 onAnnounce = announce,
+                                onEdit = { leaveSaves.dismissAll() },
                             )
                         }
                     }

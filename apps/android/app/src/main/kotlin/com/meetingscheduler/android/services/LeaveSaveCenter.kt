@@ -70,8 +70,10 @@ class LeaveSaveCenter(private val scope: CoroutineScope) {
         // The account that left signed out first: its retry waits on the device for its next visit.
         if (!save.isCurrent()) return@launch save.onSettled(null)
         try {
-            save.onSettled(save.session.save(save.draft, save.isCurrent, save.send))
+            val saved = save.session.save(save.draft, save.isCurrent, save.send)
+            // Before onSettled, which keeps any edit made meanwhile as the new draft.
             save.session.keepDraft(null, null)
+            save.onSettled(saved)
             if (announces && save.isCurrent()) {
                 undoable = save
                 show(Toast.Updated)
@@ -100,8 +102,9 @@ class LeaveSaveCenter(private val scope: CoroutineScope) {
             save.previous.responses.associate { it.timeOptionId to it.status }, save.previous.comment)
         return scope.launch {
             try {
-                save.onSettled(save.session.save(previous, save.isCurrent, save.send))
+                val restored = save.session.save(previous, save.isCurrent, save.send)
                 save.session.keepDraft(null, null)
+                save.onSettled(restored)
                 undoable = null
                 undoCount += 1
                 show(Toast.Undone)

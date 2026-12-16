@@ -80,10 +80,9 @@ struct GroupResultsView: View {
     private func metaLine(_ results: GroupResults) -> String {
         let poll = results.poll
         let closes = poll.status == .active ? poll.closesAt.map { closes in
-            let zone = TimeZone(identifier: poll.timezone) ?? .gmt
-            let date = CalendarDay.dueDate(for: closes, in: zone).pickerDate()
-                .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-            return String(localized: "closes \(date)")
+            let date = PollResultsText.dueDateLabel(closes, pollTimeZone: poll.timezone)
+            // The screen reads the poll fresh each visit, so the time it opened is enough to tell past due.
+            return closes <= Date() ? String(localized: "closed \(date)") : String(localized: "closes \(date)")
         } : nil
         return [poll.title, results.answeredLabel, closes].compactMap { $0 }.joined(separator: " · ")
     }
@@ -132,12 +131,7 @@ struct GroupResultsView: View {
                     .foregroundStyle(Color.mfMuted)
                 Spacer()
                 if let mine = row.mine {
-                    Text("You: \(mine.swipeLabel)")
-                        .font(.mfCaption.weight(.semibold))
-                        .foregroundStyle(mine.stampColor)
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
-                        .background(mine.pillBackground, in: Capsule())
+                    StatusPill(text: String(localized: "You: \(mine.swipeLabel)"), status: mine)
                 }
             }
             if row.isBest, !row.yesNames.isEmpty {

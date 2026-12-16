@@ -2,6 +2,14 @@ import Foundation
 
 /// The lines the poll screen's header and Results tab show about who has answered.
 public enum PollResultsText {
+    /// "Fri, Jan 9": the last day a deadline accepts answers. A deadline is the start of the next
+    /// day in the poll's zone, so this names the day its last moment falls on.
+    public static func dueDateLabel(_ closesAt: Date, pollTimeZone: String) -> String {
+        let zone = TimeZone(identifier: pollTimeZone) ?? .gmt
+        return CalendarDay.dueDate(for: closesAt, in: zone).pickerDate()
+            .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+    }
+
     /// How many ranked options the Results tab shows before folding the rest behind a disclosure.
     public static let leadingOptionCount = 4
 

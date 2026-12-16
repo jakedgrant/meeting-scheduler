@@ -104,7 +104,6 @@ final class SwipePollTests: XCTestCase {
         XCTAssertEqual(SwipePoll.durationLabel(from: start, to: start.addingTimeInterval(5_400)), "1 hr 30 min")
         XCTAssertEqual(SwipePoll.durationLabel(from: start, to: start.addingTimeInterval(2_700)), "45 min")
         XCTAssertEqual(SwipePoll.durationLabel(from: start, to: start.addingTimeInterval(7_200)), "2 hr")
-        XCTAssertEqual(SwipePoll.initials(of: "Dana Lee"), "DL")
     }
 
     // MARK: - The stack

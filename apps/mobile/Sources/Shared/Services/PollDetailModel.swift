@@ -483,7 +483,9 @@ public final class PollDetailModel {
             return .busy(rows)
         }
         if calendarCheck.uncheckedIds.contains(optionId) { return .unchecked }
-        return calendarCheck.checkedSources.isEmpty ? .loading : .free
+        if !calendarCheck.checkedSources.isEmpty { return .free }
+        // No result yet: shimmer only while one is on its way, never for a check that won't come.
+        return isCheckingCalendar || isLoading ? .loading : .hidden
     }
 
     /// "7 – 8:30 PM" in the device's zone, or "All day".

@@ -520,10 +520,7 @@ private struct PollDetailScreen: View {
             poll.location,
             model.participants.isEmpty || answeringGuest ? nil : PollResultsText.answeredLabel(model.participants),
             closes.map { closes in
-                // A due date's deadline is the start of the next day, so name the day its last moment falls on.
-                let zone = TimeZone(identifier: poll.timezone) ?? .gmt
-                let date = CalendarDay.dueDate(for: closes, in: zone).pickerDate()
-                    .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
+                let date = PollResultsText.dueDateLabel(closes, pollTimeZone: poll.timezone)
                 if model.deadlineStatus == .pastDue { return String(localized: "closed \(date)") }
                 return answeringGuest ? String(localized: "answer by \(date)") : String(localized: "closes \(date)")
             },

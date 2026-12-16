@@ -47,10 +47,11 @@ class SwipePollTest {
             if (fails) throw java.io.IOException("offline")
             if (request.expectedVersion != snapshot.version) throw AvailabilityVersionConflict()
             snapshot = AvailabilitySnapshot("member", "poll", snapshot.version + 1, request.draft.comment,
-                request.draft.responses.map { (id, status) -> SavedAvailabilityResponse("r-$id", id, status, updatedAt = stamp) })
+                request.draft.responses.map { (id, status) -> SavedAvailabilityResponse("r-$id", id, status, updatedAt = SAVED_AT) })
             return snapshot
         }
         override suspend fun updatePoll(draft: PollEditDraft): Poll = error("unexpected edit")
+        companion object { val SAVED_AT: Instant = Instant.parse("2026-11-05T12:00:00Z") }
         override suspend fun updatePollStatus(pollId: String, status: PollStatus) {}
         override suspend fun finalizePoll(pollId: String, timeOptionId: String): Poll = error("unexpected finalize")
     }
@@ -273,6 +274,29 @@ class SwipePollTest {
         assertEquals(AvailabilityStatus.AVAILABLE, polls.snapshot.responses.first { it.timeOptionId == "a" }.status)
         assertEquals("Hi", polls.snapshot.comment)
         assertEquals(2, polls.sent.size)
+    }
+
+    @Test fun anEditMadeWhileALeaveSaveRunsStaysADraft() = runBlocking<Unit> {
+        val reply = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val base = FakePolls(detail, saved(4, "a" to AvailabilityStatus.AVAILABLE, "b" to AvailabilityStatus.MAYBE, "c" to AvailabilityStatus.UNAVAILABLE))
+        val slow = object : PollDetailPolls by base {
+            override suspend fun saveAvailability(pollId: String, request: AvailabilitySaveRequest): AvailabilitySnapshot {
+                reply.await()
+                return base.saveAvailability(pollId, request)
+            }
+        }
+        val model = PollDetailModel("poll", slow, FakeCalendar(), clock).also { it.load() }
+        model.pick(AvailabilityStatus.UNAVAILABLE, "a")
+        val center = LeaveSaveCenter(this)
+        val finishing = center.finish(checkNotNull(model.leaveSave()))
+        // Back from Group results before the save returns, the participant changes another answer.
+        model.pick(AvailabilityStatus.AVAILABLE, "c")
+        reply.complete(Unit)
+        finishing.join()
+        assertEquals(AvailabilityStatus.UNAVAILABLE, model.savedResponses["a"])
+        assertEquals(AvailabilityStatus.AVAILABLE, model.localResponses["c"])
+        assertEquals(1, model.unsavedChangeCount)
+        assertEquals(AvailabilityStatus.AVAILABLE, base.stored?.draft?.responses?.get("c"))
     }
 
     @Test fun leavingWithoutChangesOrInTheBackgroundShowsNoToast() = runBlocking<Unit> {
