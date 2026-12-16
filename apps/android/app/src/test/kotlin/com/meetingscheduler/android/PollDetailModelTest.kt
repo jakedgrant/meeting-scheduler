@@ -431,7 +431,7 @@ class PollDetailModelTest {
         polls.save = { throw IllegalStateException("reply lost") }
         model.save()
         assertEquals(AvailabilityStatus.AVAILABLE, model.localResponses["second"])
-        assertTrue(model.saveError!!.contains("not confirmed saved"))
+        assertEquals("Couldn't save. Try again", model.saveError)
         assertFalse(model.hasVersionConflict)
     }
 
