@@ -1,5 +1,7 @@
 package com.meetingscheduler.android.ui
 
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.fadeOut
@@ -163,7 +165,12 @@ fun PollDetailView(
                     }
                 },
                 actions = {
-                    if (answering && model.isInStack) {
+                    // Grows in beside the other actions while answering cards, and shrinks away after the last.
+                    AnimatedVisibility(
+                        visible = answering && model.isInStack,
+                        enter = fadeIn() + expandHorizontally(),
+                        exit = fadeOut() + shrinkHorizontally(),
+                    ) {
                         TextButton(
                             onClick = { model.undoLastAnswer()?.let { announce("Undid ${spokenName(it)}. Answer it again.") } },
                             enabled = model.canUndoAnswer,
