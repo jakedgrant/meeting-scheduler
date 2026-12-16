@@ -20,6 +20,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.services.AccountScreenAuth
 import com.meetingscheduler.android.services.ScreenBilling
 import com.meetingscheduler.android.services.SettingsCalendar
@@ -288,6 +289,15 @@ fun SettingsView(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
                         }
 
+                        Divider()
+
+                        ConflictWindowMenu(
+                            selected = model.conflictWindow,
+                            enabled = model.canChangeConflictWindow,
+                            saveFailed = model.conflictWindowSaveFailed,
+                            onSelect = { window -> holder.launch { saveConflictWindow(window) } },
+                        )
+
                         if (calendarService.googleCalendarLoading) {
                             Row(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -356,6 +366,59 @@ fun SettingsView(
                     }
                 }
             }
+        }
+    }
+}
+
+/** Picks the account's calendar conflict window, which every device applies. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ConflictWindowMenu(
+    selected: ConflictWindow,
+    enabled: Boolean,
+    saveFailed: Boolean,
+    onSelect: (ConflictWindow) -> Unit,
+) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        ExposedDropdownMenuBox(
+            expanded = expanded,
+            onExpandedChange = { expanded = !expanded && enabled }
+        ) {
+            OutlinedTextField(
+                value = selected.label,
+                onValueChange = {},
+                readOnly = true,
+                label = { Text("Conflict window") },
+                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expanded) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .menuAnchor(),
+                enabled = enabled
+            )
+            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+                ConflictWindow.entries.forEach { window ->
+                    DropdownMenuItem(
+                        text = { Text(window.label) },
+                        onClick = {
+                            expanded = false
+                            onSelect(window)
+                        }
+                    )
+                }
+            }
+        }
+        Text(
+            "Also flag calendar events that start or end this close to a poll time, except all-day times. Applies on every device.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        if (saveFailed) {
+            Text(
+                "The conflict window couldn't be saved. Try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.error
+            )
         }
     }
 }

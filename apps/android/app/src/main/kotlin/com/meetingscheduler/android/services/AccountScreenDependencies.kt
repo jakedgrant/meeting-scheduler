@@ -1,6 +1,7 @@
 package com.meetingscheduler.android.services
 
 import android.app.Activity
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.models.Profile
 
 /**
@@ -16,6 +17,8 @@ interface AccountScreenAuth {
     fun isCurrent(id: String?, generation: Long): Boolean
     suspend fun signOut()
     suspend fun updateProfile(displayName: String?, avatarUrl: String?, timezone: String?)
+    /** Saves the calendar conflict window to the profile, so every device applies it. */
+    suspend fun updateConflictWindow(window: ConflictWindow)
 }
 
 /**

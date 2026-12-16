@@ -135,6 +135,9 @@ public final class PollDetailModel {
         return displayed.accountId == auth.currentUserId
     }
 
+    /// The account's calendar conflict window, from the profile every device shares.
+    public var conflictWindow: ConflictWindow { auth.profile?.conflictWindow ?? .none }
+
     /// Whether the screen should show its loading state rather than poll content.
     public var showsLoading: Bool { (isLoading && poll == nil) || !displaysCurrentAccount }
 
@@ -516,7 +519,7 @@ public final class PollDetailModel {
 
     /// The device calendar events behind a busy option, for the conflict screen.
     public func calendarConflicts(for option: PollTimeOption) async -> [CalendarConflict] {
-        await calendar.deviceConflicts(for: option, pollTimeZone: poll?.timezone)
+        await calendar.deviceConflicts(for: option, pollTimeZone: poll?.timezone, window: calendarCheck.window)
     }
 
     // MARK: - Private
@@ -535,18 +538,32 @@ public final class PollDetailModel {
         guard let poll, !timeOptions.isEmpty, !isCheckingCalendar else { return }
         isCheckingCalendar = true
         defer { if generation == self.generation { isCheckingCalendar = false } }
-        let result = await calendar.checkConflicts(for: timeOptions, pollTimeZone: poll.timezone)
-        guard isCurrent(generation, account) else { return }
+        // The guard above drops a request made during this check, so a window that changed while it
+        // ran is checked here instead of left on the old answer.
+        var window: ConflictWindow
+        repeat {
+            window = conflictWindow
+            guard await checkCalendar(poll: poll, window: window, generation: generation, account: account)
+            else { return }
+        } while window != conflictWindow
+    }
+
+    /// Returns false when the screen moved on to another poll load or account before the check finished.
+    private func checkCalendar(poll: Poll, window: ConflictWindow, generation: UInt64, account: UUID?) async -> Bool {
+        let result = await calendar.checkConflicts(for: timeOptions, pollTimeZone: poll.timezone, window: window)
+        guard isCurrent(generation, account) else { return false }
         calendarCheck = result
         var conflicts: [UUID: [CalendarConflict]] = [:]
         for option in timeOptions where result.busySources[option.id]?.contains(.appleCalendar) == true {
-            conflicts[option.id] = await calendar.deviceConflicts(for: option, pollTimeZone: poll.timezone)
-            guard isCurrent(generation, account) else { return }
+            conflicts[option.id] = await calendar.deviceConflicts(
+                for: option, pollTimeZone: poll.timezone, window: window)
+            guard isCurrent(generation, account) else { return false }
         }
         conflictEvents = conflicts
         for conflictId in result.busyIds where editor.saved != nil && editor.responses[conflictId] == nil {
             editor.responses[conflictId] = .unavailable
         }
+        return true
     }
 
     private func applySavedSnapshot() {

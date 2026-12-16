@@ -12,13 +12,16 @@ public struct CalendarCheckResult: Equatable, Sendable {
     public private(set) var busySources: [UUID: [CalendarSource]] = [:]
     public private(set) var checkedSources: [CalendarSource] = []
     public private(set) var failedSources: [CalendarSource] = []
+    /// The conflict window the sources were checked with.
+    public private(set) var window = ConflictWindow.none
 
     public static let none = CalendarCheckResult()
 
     public init() {}
 
     /// Combines per-source results: nil means the source could not be checked.
-    public init(optionIds: Set<UUID>, sources: [(CalendarSource, Set<UUID>?)]) {
+    public init(optionIds: Set<UUID>, sources: [(CalendarSource, Set<UUID>?)], window: ConflictWindow = .none) {
+        self.window = window
         for (source, busy) in sources {
             if let busy {
                 checkedSources.append(source)
@@ -81,31 +84,38 @@ public enum DeviceBusyPeriod: Hashable, Sendable {
         return .allDay(first: CalendarDay(start, in: deviceZone), end: last.adding(days: 1))
     }
 
-    /// Option IDs that overlap any busy period.
+    /// Option IDs that overlap any busy period, with timed options widened by `window`.
     public static func busyOptionIds(
         _ options: [PollTimeOption],
         pollTimeZone: String?,
         periods: [DeviceBusyPeriod],
-        deviceZone: TimeZone
+        deviceZone: TimeZone,
+        window: ConflictWindow
     ) -> Set<UUID> {
         Set(options.filter { option in
-            periods.contains { $0.overlaps(option, pollTimeZone: pollTimeZone, deviceZone: deviceZone) }
+            periods.contains {
+                $0.overlaps(option, pollTimeZone: pollTimeZone, deviceZone: deviceZone, window: window)
+            }
         }.map(\.id))
     }
 
-    /// Whether this period overlaps the option.
+    /// Whether this period overlaps the option, with a timed option widened by `window`.
     ///
     /// All-day options and all-day events compare calendar dates; otherwise an all-day event covers
-    /// its dates in the device zone and an all-day option covers its stored interval.
-    public func overlaps(_ option: PollTimeOption, pollTimeZone: String?, deviceZone: TimeZone) -> Bool {
+    /// its dates in the device zone and an all-day option covers its stored interval. All-day
+    /// options are never widened.
+    public func overlaps(
+        _ option: PollTimeOption, pollTimeZone: String?, deviceZone: TimeZone, window: ConflictWindow
+    ) -> Bool {
+        let interval = window.widened(option)
         switch self {
         case let .allDay(first, end) where option.isAllDay:
             let date = option.allDayDate(pollTimeZone: pollTimeZone)
             return first <= date && date < end
         case let .allDay(first, end):
-            return first.start(in: deviceZone) < option.endTime && end.start(in: deviceZone) > option.startTime
+            return first.start(in: deviceZone) < interval.end && end.start(in: deviceZone) > interval.start
         case let .timed(start, end):
-            return start < option.endTime && end > option.startTime
+            return start < interval.end && end > interval.start
         }
     }
 }

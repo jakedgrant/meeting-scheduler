@@ -287,6 +287,31 @@ final class PersistenceProviderTests: XCTestCase {
         }
     }
 
+    func testTheCachedProfileKeepsTheConflictWindow() throws {
+        for provider in makeProviders() {
+            var profile = makeSampleProfile()
+            profile.conflictWindow = .oneHour
+            try provider.saveProfile(profile)
+            XCTAssertEqual(try provider.fetchProfile(id: profile.id)?.conflictWindow, .oneHour)
+        }
+    }
+
+    func testProfileDecodingFallsBackToNoConflictWindow() throws {
+        let decoder = JSONDecoder()
+        decoder.dateDecodingStrategy = .iso8601
+        func decode(_ window: String?) throws -> ConflictWindow {
+            let field = window.map { #","conflict_window_minutes":\#($0)"# } ?? ""
+            let json = #"{"id":"00000000-0000-4000-8000-000000000001","email":"a@example.test","timezone":"UTC","created_at":"2026-11-23T10:00:00Z","updated_at":"2026-11-23T10:00:00Z"\#(field)}"#
+            return try decoder.decode(Profile.self, from: Data(json.utf8)).conflictWindow
+        }
+        // A server that predates the column, or a choice this build doesn't offer, checks overlaps only.
+        XCTAssertEqual(try decode(nil), ConflictWindow.none)
+        XCTAssertEqual(try decode("45"), ConflictWindow.none)
+        XCTAssertEqual(try decode("null"), ConflictWindow.none)
+        XCTAssertEqual(try decode("60"), .oneHour)
+        XCTAssertEqual(try decode("120"), .twoHours)
+    }
+
     func testProfileConflictResolution() throws {
         for provider in makeProviders() {
             let id = UUID()

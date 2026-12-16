@@ -105,6 +105,11 @@ private struct PollDetailScreen: View {
         // nothing here needs to watch the account.
         .task { await model.load() }
         .onDisappear { model.suspend() }
+        // A window saved in Settings, or loaded from another device's change, asks a new question.
+        // A change during a running check is picked up by that check.
+        .onChange(of: model.conflictWindow) {
+            Task { await model.retryCalendarCheck() }
+        }
         // A poll the account left and does not own is no longer in its list, so close the screen.
         .onChange(of: model.hasLeftPoll) { _, hasLeft in
             guard hasLeft else { return }
@@ -137,6 +142,7 @@ private struct PollDetailScreen: View {
                 option: option,
                 pollTimeZone: poll?.timezone ?? "UTC",
                 sources: model.calendarCheck.busySources[option.id] ?? [],
+                window: model.calendarCheck.window,
                 loadConflicts: { await model.calendarConflicts(for: option) }
             )
         }
@@ -536,10 +542,21 @@ private struct PollDetailScreen: View {
                 .disabled(model.isCheckingCalendar)
             }
         } else if !model.calendarCheck.checkedSources.isEmpty {
-            Text("Checked \(sourceNames(model.calendarCheck.checkedSources)).")
+            Text(checkedCaption(model.calendarCheck))
                 .font(.mfCaption)
                 .foregroundStyle(Color.mfMuted)
         }
+    }
+
+    private func checkedCaption(_ check: CalendarCheckResult) -> String {
+        let sources = sourceNames(check.checkedSources)
+        // The window never widens all-day options, so an all-day poll's check didn't use it.
+        guard check.window != .none, model.timeOptions.contains(where: { !$0.isAllDay }) else {
+            return String(localized: "Checked \(sources).")
+        }
+        return String(
+            localized: "Checked \(sources), including events within \(check.window.label).",
+            comment: "Calendar check caption. The first argument lists calendars; the second is a duration such as 1 hour.")
     }
 
     private func sourceNames(_ sources: [CalendarSource]) -> String {

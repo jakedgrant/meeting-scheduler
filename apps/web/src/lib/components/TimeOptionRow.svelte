@@ -13,6 +13,7 @@
 		pollZone,
 		now,
 		calendarStatus,
+		conflictWindowLabel,
 		summary,
 		showTallies,
 		canRespond,
@@ -25,6 +26,8 @@
 		pollZone: string;
 		now: Date;
 		calendarStatus: CalendarStatus;
+		/** The account's conflict window, such as "1 hour", or null when it has none. */
+		conflictWindowLabel: string | null;
 		/** Null while everyone's responses are loading. */
 		summary: ResponseSummary | null;
 		showTallies: boolean;
@@ -40,6 +43,10 @@
 	const dateLabel = $derived(optionDateLabel(option, pollZone, now, viewerZone));
 	const timeLabel = $derived(optionTimeLabel(option, viewerZone));
 	const conflictText = 'Conflicts with an event on your Google Calendar';
+	// The window never widens an all-day option.
+	const busyText = $derived(conflictWindowLabel && !option.is_all_day
+		? `Google Calendar says you're busy during this time or within ${conflictWindowLabel} of it. It doesn't share which event.`
+		: "Google Calendar says you're busy during this time. It doesn't share which event.");
 	let conflictDialog: HTMLDialogElement | undefined = $state();
 </script>
 
@@ -95,7 +102,7 @@
 		<dialog bind:this={conflictDialog} aria-labelledby={`conflict-title-${option.id}`}>
 			<h3 id={`conflict-title-${option.id}`}>Calendar conflict</h3>
 			<p class="proposed">{dateLabel}, {timeLabel}</p>
-			<p>Google Calendar says you're busy during this time. It doesn't share which event.</p>
+			<p>{busyText}</p>
 			<form method="dialog"><button class="btn secondary">Done</button></form>
 		</dialog>
 	{:else if calendarStatus === 'unchecked'}

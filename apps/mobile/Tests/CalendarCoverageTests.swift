@@ -75,7 +75,8 @@ final class CalendarCoverageTests: XCTestCase {
         let event = DeviceBusyPeriod.allDay(first: day("2026-11-02"), end: day("2026-11-03"))
         for zone in ["Pacific/Auckland", "America/Chicago", "America/Santiago", "UTC"] {
             let before = allDay("2026-11-01", in: zone), same = allDay("2026-11-02", in: zone), after = allDay("2026-11-03", in: zone)
-            XCTAssertEqual(DeviceBusyPeriod.busyOptionIds([before, same, after], pollTimeZone: zone, periods: [event], deviceZone: chicago),
+            XCTAssertEqual(DeviceBusyPeriod.busyOptionIds([before, same, after], pollTimeZone: zone, periods: [event], deviceZone: chicago,
+                                                           window: .none),
                            [same.id], zone)
         }
     }
@@ -91,7 +92,7 @@ final class CalendarCoverageTests: XCTestCase {
         let otherZone = timed("2026-11-03", (8, 0), (9, 0), in: TimeZone(identifier: "Pacific/Auckland")!)
         XCTAssertEqual(
             DeviceBusyPeriod.busyOptionIds([lateBefore, firstMorning, lastNight, after, otherZone], pollTimeZone: "UTC",
-                                           periods: [event], deviceZone: chicago),
+                                           periods: [event], deviceZone: chicago, window: .none),
             [firstMorning.id, lastNight.id, otherZone.id])
     }
 
@@ -104,8 +105,53 @@ final class CalendarCoverageTests: XCTestCase {
         let otherDate = allDay("2026-11-03", in: "America/Chicago")
         XCTAssertEqual(
             DeviceBusyPeriod.busyOptionIds([touchingBefore, overlapping, touchingAfter, sameDate, otherDate],
-                                           pollTimeZone: "America/Chicago", periods: [meeting], deviceZone: chicago),
+                                           pollTimeZone: "America/Chicago", periods: [meeting], deviceZone: chicago,
+                                           window: .none),
             [overlapping.id, sameDate.id])
+    }
+
+    func testTheConflictWindowWidensTimedOptionsOnly() {
+        // 09:00-10:00 in Chicago.
+        let meeting = DeviceBusyPeriod.timed(start: instant("2026-11-02T15:00:00Z"), end: instant("2026-11-02T16:00:00Z"))
+        let halfHourAfter = timed("2026-11-02", (10, 30), (11, 30), in: chicago)
+        let hourBefore = timed("2026-11-02", (7, 0), (8, 0), in: chicago)
+        let nextDate = allDay("2026-11-03", in: "America/Chicago")
+        let busy = { [chicago] (window: ConflictWindow) in
+            DeviceBusyPeriod.busyOptionIds([halfHourAfter, hourBefore, nextDate], pollTimeZone: "America/Chicago",
+                                           periods: [meeting], deviceZone: chicago, window: window)
+        }
+        XCTAssertEqual(busy(.none), [])
+        // Widened intervals stay half-open, so a gap of exactly the window is not a conflict.
+        XCTAssertEqual(busy(.thirtyMinutes), [])
+        XCTAssertEqual(busy(.oneHour), [halfHourAfter.id])
+        XCTAssertEqual(busy(.twoHours), [halfHourAfter.id, hourBefore.id])
+
+        // An all-day event on Nov 3 is near a timed option that ends at 23:30 on Nov 2, but never
+        // near the all-day option on Nov 2.
+        let holiday = DeviceBusyPeriod.allDay(first: day("2026-11-03"), end: day("2026-11-04"))
+        let lateEvening = timed("2026-11-02", (22, 30), (23, 30), in: chicago)
+        let sameDate = allDay("2026-11-02", in: "America/Chicago")
+        XCTAssertEqual(
+            DeviceBusyPeriod.busyOptionIds([lateEvening, sameDate], pollTimeZone: "America/Chicago", periods: [holiday],
+                                           deviceZone: chicago, window: .oneHour),
+            [lateEvening.id])
+    }
+
+    func testTheGoogleRequestSendsTheWindowOnlyWhenSetAndMarksAllDayOptions() throws {
+        let timedOption = timed("2026-11-02", (9, 0), (10, 0), in: chicago)
+        let dayOption = allDay("2026-11-03", in: "America/Chicago")
+        func body(_ window: ConflictWindow) throws -> NSDictionary {
+            let data = try JSONEncoder().encode(GoogleCalendarConflictRequest([timedOption, dayOption], window: window))
+            return try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? NSDictionary)
+        }
+        let options: [NSDictionary] = [
+            ["id": timedOption.id.uuidString, "start_time": "2026-11-02T15:00:00Z", "end_time": "2026-11-02T16:00:00Z"],
+            ["id": dayOption.id.uuidString, "start_time": "2026-11-03T06:00:00Z", "end_time": "2026-11-04T06:00:00Z",
+             "all_day": true],
+        ]
+        // No window sends no field, so a backend that predates it still answers.
+        XCTAssertEqual(try body(.none), ["timeOptions": options])
+        XCTAssertEqual(try body(.oneHour), ["timeOptions": options, "conflictWindowMinutes": 60])
     }
 
     func testAFailedSourceLeavesEveryNonBusyOptionUnchecked() {
@@ -163,7 +209,7 @@ final class CalendarCoverageTests: XCTestCase {
         ]
         for testCase in cases {
             CoverageURLProtocol.replies.withLock { $0["check-calendar-conflicts"] = (testCase.status, testCase.body) }
-            let result = await service.checkConflicts(for: [busy, free], pollTimeZone: "America/Chicago")
+            let result = await service.checkConflicts(for: [busy, free], pollTimeZone: "America/Chicago", window: .none)
             XCTAssertEqual(result.busyIds, testCase.checked ? [busy.id] : [], testCase.name)
             XCTAssertEqual(result.uncheckedIds, testCase.checked ? [] : [busy.id, free.id], testCase.name)
             XCTAssertEqual(result.checkedSources, testCase.checked ? [.googleCalendar] : [], testCase.name)

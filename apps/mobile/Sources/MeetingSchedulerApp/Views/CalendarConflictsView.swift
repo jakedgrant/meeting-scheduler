@@ -6,6 +6,8 @@ struct CalendarConflictsView: View {
     let option: PollTimeOption
     let pollTimeZone: String
     let sources: [CalendarSource]
+    /// The window the check used, so the sheet explains nearby events as well as overlapping ones.
+    let window: ConflictWindow
     let loadConflicts: () async -> [CalendarConflict]
 
     @Environment(\.dismiss) private var dismiss
@@ -29,7 +31,7 @@ struct CalendarConflictsView: View {
                 }
                 if sources.contains(.googleCalendar) {
                     Section("Google Calendar (primary calendar)") {
-                        Text("Google Calendar says you're busy during this time. It doesn't share which event.")
+                        Text(googleExplanation)
                             .font(.mfSubheadline)
                             .foregroundStyle(Color.mfMuted)
                     }
@@ -49,6 +51,16 @@ struct CalendarConflictsView: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    private var googleExplanation: String {
+        // The window never widens an all-day option.
+        guard window != .none, !option.isAllDay else {
+            return String(localized: "Google Calendar says you're busy during this time. It doesn't share which event.")
+        }
+        return String(
+            localized: "Google Calendar says you're busy during this time or within \(window.label) of it. It doesn't share which event.",
+            comment: "Conflict sheet text for Google Calendar. The argument is a duration such as 1 hour.")
     }
 
     @ViewBuilder
@@ -94,6 +106,7 @@ struct CalendarConflictsView: View {
             isAllDay: false, createdAt: start),
         pollTimeZone: "UTC",
         sources: [.appleCalendar, .googleCalendar],
+        window: .oneHour,
         loadConflicts: {
             [CalendarConflict(
                 title: "Design review", calendarName: "Work", start: start.addingTimeInterval(-900),

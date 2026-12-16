@@ -305,6 +305,12 @@ class RemainingScreenModelsTest {
             updates += Triple(displayName, avatarUrl, timezone)
             onUpdate()
         }
+        val windows = mutableListOf<ConflictWindow>()
+        override suspend fun updateConflictWindow(window: ConflictWindow) {
+            windows += window
+            onUpdate()
+            profile = profile?.copy(conflictWindow = window)
+        }
     }
 
     private class Billing : ScreenBilling<String> {
@@ -365,6 +371,31 @@ class RemainingScreenModelsTest {
         assertEquals(listOf(true, true, false), calendar.device)
         assertEquals(listOf(true), calendar.google)
         assertEquals(1, asked)
+    }
+
+    @Test fun theConflictWindowShowsTheChoiceWhileItSavesAndTheProfileAfterwards() = kotlinx.coroutines.test.runTest {
+        val auth = Auth()
+        val model = SettingsModel(auth, null, Calendar())
+        assertEquals(ConflictWindow.NONE, model.conflictWindow)
+        var during: Pair<ConflictWindow, Boolean>? = null
+        auth.onUpdate = { during = model.conflictWindow to model.canChangeConflictWindow }
+        model.saveConflictWindow(ConflictWindow.ONE_HOUR)
+        assertEquals(ConflictWindow.ONE_HOUR to false, during)
+        assertEquals(ConflictWindow.ONE_HOUR, model.conflictWindow)
+        assertTrue(model.canChangeConflictWindow)
+        // The same choice again sends nothing.
+        model.saveConflictWindow(ConflictWindow.ONE_HOUR)
+        assertEquals(listOf(ConflictWindow.ONE_HOUR), auth.windows)
+
+        auth.onUpdate = { throw IllegalStateException("offline") }
+        model.saveConflictWindow(ConflictWindow.FIFTEEN_MINUTES)
+        assertTrue(model.conflictWindowSaveFailed)
+        assertEquals(ConflictWindow.ONE_HOUR, model.conflictWindow)
+
+        auth.profile = null
+        assertFalse(model.canChangeConflictWindow)
+        model.saveConflictWindow(ConflictWindow.TWO_HOURS)
+        assertEquals(listOf(ConflictWindow.ONE_HOUR, ConflictWindow.FIFTEEN_MINUTES), auth.windows)
     }
 
     @Test fun aFailedRestoreIsRecordedNotThrown() = kotlinx.coroutines.test.runTest {

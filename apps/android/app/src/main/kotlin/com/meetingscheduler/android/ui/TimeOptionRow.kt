@@ -61,6 +61,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.meetingscheduler.android.models.AvailabilityStatus
 import com.meetingscheduler.android.models.CalendarConflict
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.models.PollTimeOption
 import com.meetingscheduler.android.models.TimeOptionLabels
 import com.meetingscheduler.android.ui.theme.MeetfulRadius
@@ -295,7 +296,12 @@ fun Modifier.dashedOutline(color: Color): Modifier = drawBehind {
 /** The events behind a busy option: title, time and calendar. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun CalendarConflictsSheet(option: PollTimeOption, events: List<CalendarConflict>, onDismiss: () -> Unit) {
+fun CalendarConflictsSheet(
+    option: PollTimeOption,
+    events: List<CalendarConflict>,
+    window: ConflictWindow,
+    onDismiss: () -> Unit,
+) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
             Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 32.dp),
@@ -310,7 +316,9 @@ fun CalendarConflictsSheet(option: PollTimeOption, events: List<CalendarConflict
             )
             if (events.isEmpty()) {
                 Text(
-                    "Google Calendar says you're busy during this time. It doesn't share which event.",
+                    // The window never widens an all-day option.
+                    if (window == ConflictWindow.NONE || option.isAllDay) "Google Calendar says you're busy during this time. It doesn't share which event."
+                    else "Google Calendar says you're busy during this time or within ${window.label} of it. It doesn't share which event.",
                     style = MaterialTheme.typography.bodyMedium
                 )
             }

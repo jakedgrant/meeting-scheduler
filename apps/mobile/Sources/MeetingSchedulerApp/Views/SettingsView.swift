@@ -101,6 +101,7 @@ struct SettingsView: View {
 
                 AppleCalendarToggle()
                 GoogleCalendarToggle()
+                ConflictWindowPicker()
 
                 if let error = calendarService.googleCalendarError {
                     Text(error).font(.mfCaption).foregroundStyle(Color.mfMuted)

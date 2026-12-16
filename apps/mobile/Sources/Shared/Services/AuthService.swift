@@ -538,6 +538,11 @@ public final class AuthService: NSObject, AuthServiceProtocol {
         try await writeProfile(updates)
     }
 
+    /// Saves the account's calendar conflict window, which every device reads from the profile.
+    public func updateConflictWindow(_ window: ConflictWindow) async throws {
+        try await writeProfile(["conflict_window_minutes": .integer(window.minutes)])
+    }
+
     private func writeProfile(_ updates: [String: AnyJSON]) async throws {
         let credentials = AccountRequestCredentials(
             accountId: currentUserId, generation: sessionGeneration, accessToken: currentSession?.accessToken)

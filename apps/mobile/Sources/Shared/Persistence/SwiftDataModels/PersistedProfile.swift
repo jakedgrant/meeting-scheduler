@@ -11,6 +11,8 @@ public final class PersistedProfile {
     public var createdAt: Date
     public var updatedAt: Date
     public var lastSyncedAt: Date
+    /// `ConflictWindow` minutes. The default lets stores written before the field open.
+    public var conflictWindowMinutes: Int = 0
 
     public init(
         id: UUID,
@@ -20,7 +22,8 @@ public final class PersistedProfile {
         timezone: String,
         createdAt: Date,
         updatedAt: Date,
-        lastSyncedAt: Date
+        lastSyncedAt: Date,
+        conflictWindowMinutes: Int
     ) {
         self.id = id
         self.email = email
@@ -30,6 +33,7 @@ public final class PersistedProfile {
         self.createdAt = createdAt
         self.updatedAt = updatedAt
         self.lastSyncedAt = lastSyncedAt
+        self.conflictWindowMinutes = conflictWindowMinutes
     }
 
     public func toModel() -> Profile {
@@ -40,7 +44,8 @@ public final class PersistedProfile {
             avatarUrl: avatarUrl,
             timezone: timezone,
             createdAt: createdAt,
-            updatedAt: updatedAt
+            updatedAt: updatedAt,
+            conflictWindow: ConflictWindow(rawValue: conflictWindowMinutes) ?? .none
         )
     }
 
@@ -52,6 +57,7 @@ public final class PersistedProfile {
         createdAt = profile.createdAt
         updatedAt = profile.updatedAt
         lastSyncedAt = syncedAt
+        conflictWindowMinutes = profile.conflictWindow.minutes
     }
 
     public static func from(_ profile: Profile, syncedAt: Date) -> PersistedProfile {
@@ -63,7 +69,8 @@ public final class PersistedProfile {
             timezone: profile.timezone,
             createdAt: profile.createdAt,
             updatedAt: profile.updatedAt,
-            lastSyncedAt: syncedAt
+            lastSyncedAt: syncedAt,
+            conflictWindowMinutes: profile.conflictWindow.minutes
         )
     }
 }

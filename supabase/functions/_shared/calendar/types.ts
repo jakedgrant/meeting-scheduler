@@ -50,6 +50,8 @@ export interface TimeOption {
   id: string;
   start_time: string;
   end_time: string;
+  /** An all-day option is a calendar date; the conflict window never widens it. */
+  all_day?: true;
 }
 export interface BusyInterval {
   start: string;

@@ -10,7 +10,8 @@
 	import type { Poll } from '$lib/supabase';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
-	import { user } from '$lib/stores/auth';
+	import { user, profile } from '$lib/stores/auth';
+	import { conflictWindow, conflictWindowLabel, conflictWindowPhrase } from '$lib/conflict-window';
 	import { sessionIdentity } from '$lib/session-scope';
 	import {
 		currentPoll,
@@ -181,11 +182,16 @@
 		editor.initialize($currentAvailability);
 	});
 
+	// The account's conflict window; a change from another device rechecks when the profile reloads.
+	const windowMinutes = $derived(conflictWindow($profile?.conflict_window_minutes));
+	// The window never widens all-day options, so the caption names it only for a poll with timed ones.
+	const captionWindow = $derived($currentPollTimeOptions.some(option => !option.is_all_day) ? windowMinutes : 0);
+
 	// Check for calendar conflicts when poll loads and calendar is enabled
 	$effect(() => {
 		if ($calendarEnabled && $currentPollTimeOptions.length > 0) {
 			(async () => {
-				await checkCalendarConflicts($currentPollTimeOptions);
+				await checkCalendarConflicts($currentPollTimeOptions, windowMinutes);
 			})();
 		}
 	});
@@ -445,10 +451,10 @@
 	{#if $calendarStatusError}
 		<p role="status">{$calendarStatusError}</p>
 		{#if $calendarUnchecked.size > 0}
-			<button class="btn secondary" disabled={$calendarLoading} onclick={() => checkCalendarConflicts($currentPollTimeOptions)}>Retry calendar check</button>
+			<button class="btn secondary" disabled={$calendarLoading} onclick={() => checkCalendarConflicts($currentPollTimeOptions, windowMinutes)}>Retry calendar check</button>
 		{/if}
 	{:else if $calendarEnabled && $calendarCoverage}
-		<p class="calendar-coverage">Checked Google Calendar ({$calendarCoverage}).</p>
+		<p class="calendar-coverage">Checked Google Calendar ({$calendarCoverage}){conflictWindowPhrase(captionWindow)}.</p>
 	{/if}
 	{#if $guestNotice}
 		<p class="guest-notice" role="status">{$guestNotice}</p>
@@ -536,6 +542,7 @@
 							pollZone={$currentPoll.timezone}
 							now={new Date(now)}
 							calendarStatus={$calendarConflicts.has(option.id) ? 'busy' : $calendarUnchecked.has(option.id) ? 'unchecked' : 'free'}
+							conflictWindowLabel={conflictWindowLabel(windowMinutes)}
 							summary={summaries?.get(option.id) ?? null}
 							showTallies={true /* No poll setting hides the tally yet. */}
 							{canRespond}

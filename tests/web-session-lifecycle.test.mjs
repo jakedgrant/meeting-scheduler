@@ -762,6 +762,40 @@ test('a failed or unrecognized calendar check marks options unchecked until a re
   assert.deepEqual(read(), { busy: [], unchecked: [], coverage: null, error: null });
 });
 
+test('the conflict window goes to the Google check only when set, marks all-day options and restarts the results', async t => {
+  const { actual, state, mount } = await fixture(t);
+  mount(); state.emit('SIGNED_IN', sessionFor(accountA)); await flush();
+  const options = [
+    { id: 'timed', start_time: '2026-11-01T12:00:00Z', end_time: '2026-11-01T13:00:00Z', is_all_day: false },
+    { id: 'day', start_time: '2026-11-02T05:00:00Z', end_time: '2026-11-03T05:00:00Z', is_all_day: true }
+  ];
+  const bodies = [];
+  const reply = deferred();
+  state.invoke = (name, request) => {
+    if (name !== 'check-calendar-conflicts') return Promise.resolve({ data: status(state.account), error: null });
+    bodies.push(request.body);
+    return bodies.length === 3 ? reply.promise : Promise.resolve({ data: { success: true, coverage: 'primary', conflictingIds: ['timed'] }, error: null });
+  };
+  await actual.calendar.checkCalendarConflicts(options);
+  await actual.calendar.checkCalendarConflicts(options, 60);
+  assert.deepEqual(bodies, [
+    { timeOptions: [
+      { id: 'timed', start_time: '2026-11-01T12:00:00Z', end_time: '2026-11-01T13:00:00Z' },
+      { id: 'day', start_time: '2026-11-02T05:00:00Z', end_time: '2026-11-03T05:00:00Z', all_day: true }
+    ] },
+    { timeOptions: bodies[0].timeOptions, conflictWindowMinutes: 60 }
+  ]);
+  assert.deepEqual([...actual.get(actual.calendar.calendarConflicts)], ['timed']);
+  // A new window clears the busy options it would otherwise keep while the new check runs.
+  const pending = actual.calendar.checkCalendarConflicts(options, 15);
+  assert.deepEqual([...actual.get(actual.calendar.calendarConflicts)], []);
+  assert.equal(actual.get(actual.calendar.calendarCoverage), null);
+  reply.resolve({ data: { success: true, coverage: 'primary', conflictingIds: [] }, error: null });
+  await pending;
+  assert.equal(bodies[2].conflictWindowMinutes, 15);
+  assert.equal(actual.get(actual.calendar.calendarCoverage), 'primary calendar');
+});
+
 for (const path of ['A-B', 'A-logout-A', 'A-B-A']) for (const outcome of ['success', 'failure']) test(`cancelled list/detail ${outcome} is fenced across ${path}`, async t => {
   const { actual, state, mount } = await fixture(t);
   mount(); state.emit('SIGNED_IN', sessionFor(accountA)); await flush();

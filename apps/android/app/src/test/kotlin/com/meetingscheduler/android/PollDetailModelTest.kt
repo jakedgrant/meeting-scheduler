@@ -62,11 +62,14 @@ class PollDetailModelTest {
 
     private class FakeCalendar(var check: CalendarCheck = CalendarCheck.NONE) : PollDetailCalendar {
         override val calendarError: String? = null
+        override var conflictWindow = ConflictWindow.NONE
         var checks = 0
+        val requestedWindows = mutableListOf<ConflictWindow>()
         var checker: (suspend () -> CalendarCheck)? = null
         override suspend fun refreshGoogleCalendarConnection() {}
-        override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String): CalendarCheck {
+        override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String, window: ConflictWindow): CalendarCheck {
             checks += 1
+            requestedWindows += window
             return checker?.invoke() ?: check
         }
     }
@@ -267,6 +270,39 @@ class PollDetailModelTest {
         earlier.await()
         assertEquals(latest, model.calendarCheck)
         assertFalse(model.isCheckingCalendar)
+    }
+
+    @Test fun calendarChecksUseTheProfileWindowAndRecheckAWindowChangedDuringACheck() = runBlocking<Unit> {
+        val polls = FakePolls({ detail }).apply { availability = { savedSnapshot } }
+        val calendar = FakeCalendar().apply { conflictWindow = ConflictWindow.THIRTY_MINUTES }
+        // Another device's change arrives while the first check is out; the screen's request for it
+        // is dropped because a check is already running.
+        calendar.checker = {
+            calendar.conflictWindow = ConflictWindow.ONE_HOUR
+            CalendarCheck(checkedSources = listOf(CalendarSource.GOOGLE_CALENDAR), window = calendar.requestedWindows.last())
+        }
+        val model = PollDetailModel("poll", polls, calendar, clock)
+        model.load()
+        assertEquals(listOf(ConflictWindow.THIRTY_MINUTES, ConflictWindow.ONE_HOUR), calendar.requestedWindows)
+        assertEquals(ConflictWindow.ONE_HOUR, model.calendarCheck.window)
+        assertFalse(model.isCheckingCalendar)
+    }
+
+    @Test fun aWindowChangedAwayFromTheScreenIsCheckedOnceWhenItReturns() = runBlocking<Unit> {
+        val polls = FakePolls({ detail }).apply { availability = { savedSnapshot } }
+        val calendar = FakeCalendar()
+        calendar.checker = { CalendarCheck(checkedSources = listOf(CalendarSource.GOOGLE_CALENDAR), window = calendar.requestedWindows.last()) }
+        val model = PollDetailModel("poll", polls, calendar, clock)
+        model.load()
+        // Unchanged, as after a rotation: no second check.
+        model.checkCalendarIfWindowChanged()
+        assertEquals(listOf(ConflictWindow.NONE), calendar.requestedWindows)
+        // Changed in Settings while the screen was away.
+        calendar.conflictWindow = ConflictWindow.TWO_HOURS
+        model.checkCalendarIfWindowChanged()
+        model.checkCalendarIfWindowChanged()
+        assertEquals(listOf(ConflictWindow.NONE, ConflictWindow.TWO_HOURS), calendar.requestedWindows)
+        assertEquals(ConflictWindow.TWO_HOURS, model.calendarCheck.window)
     }
 
     @Test fun offlineRefreshRetainsCachedDetailButDenialDoesNot() = runBlocking<Unit> {

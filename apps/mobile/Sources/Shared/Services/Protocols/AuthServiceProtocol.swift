@@ -35,6 +35,8 @@ public protocol AuthServiceProtocol: AnyObject, Observable, Sendable {
     // MARK: - Profile
 
     func updateProfile(displayName: String?, avatarUrl: String?, timezone: String?) async throws
+    /// Saves the calendar conflict window to the profile, so every device applies it.
+    func updateConflictWindow(_ window: ConflictWindow) async throws
 
     // MARK: - Onboarding
 

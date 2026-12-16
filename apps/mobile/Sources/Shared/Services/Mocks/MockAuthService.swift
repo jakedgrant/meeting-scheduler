@@ -83,6 +83,10 @@ public final class MockAuthService: AuthServiceProtocol {
     public func signOut() async throws {}
     public func updateProfile(displayName: String?, avatarUrl: String?, timezone: String?) async throws {}
 
+    public func updateConflictWindow(_ window: ConflictWindow) async throws {
+        profile?.conflictWindow = window
+    }
+
     public func saveOnboardingName(_ name: String) {
         profile?.displayName = DisplayNameInput.stored(name)
     }

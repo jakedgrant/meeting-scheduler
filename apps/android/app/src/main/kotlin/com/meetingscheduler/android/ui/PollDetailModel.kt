@@ -162,6 +162,7 @@ class PollDetailModel(
         private set
 
     val calendarError: String? get() = calendar.calendarError
+    val conflictWindow: ConflictWindow get() = calendar.conflictWindow
     val isCreator: Boolean get() = poll?.creatorId == accountId
     val canRespond: Boolean
         get() = myParticipant != null && poll?.status == PollStatus.ACTIVE && availabilityLoaded && !isLoading && !isMutatingPoll
@@ -319,6 +320,14 @@ class PollDetailModel(
         }
     }
 
+    /**
+     * Checks again when the account's window differs from the last check's. A load runs its own check
+     * after refreshing the connection, and a check that is running picks up the change itself.
+     */
+    suspend fun checkCalendarIfWindowChanged() {
+        if (!isLoading && calendarCheck.window != conflictWindow) checkCalendar()
+    }
+
     /** Only busy options become unavailable suggestions; unchecked options are left alone (F16). */
     suspend fun checkCalendar() {
         val generation = loadGeneration
@@ -327,14 +336,19 @@ class PollDetailModel(
         if (timeOptions.isEmpty() || isCheckingCalendar) return
         isCheckingCalendar = true
         try {
-            val check = calendar.checkPollConflicts(timeOptions, currentPoll.timezone)
-            if (generation != loadGeneration || !isCurrentAccount()) return
-            calendarCheck = check
-            check.busy.forEach { conflictId ->
-                if (saveSession.pendingDraft == null && !localResponses.containsKey(conflictId)) {
-                    localResponses = localResponses + (conflictId to AvailabilityStatus.UNAVAILABLE)
+            // The guard above drops a request made during this check, so a window that changed while it
+            // ran is checked here instead of left on the old answer.
+            do {
+                val window = conflictWindow
+                val check = calendar.checkPollConflicts(timeOptions, currentPoll.timezone, window)
+                if (generation != loadGeneration || !isCurrentAccount()) return
+                calendarCheck = check
+                check.busy.forEach { conflictId ->
+                    if (saveSession.pendingDraft == null && !localResponses.containsKey(conflictId)) {
+                        localResponses = localResponses + (conflictId to AvailabilityStatus.UNAVAILABLE)
+                    }
                 }
-            }
+            } while (window != conflictWindow)
         } finally {
             if (generation == loadGeneration) isCheckingCalendar = false
         }
