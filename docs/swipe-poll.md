@@ -20,7 +20,7 @@ Changes made there are a local draft until **Update response**, which sends them
 
 ## Leaving with unsaved changes
 
-Leaving the poll with unsaved changes saves them without asking. A dark toast on the next screen says "✓ Response updated" for 8 seconds, with **Undo**, which sends the answers saved before. Undo is sent against the version the leave save made, so if the answers changed on another device in the meantime, it fails ("Couldn't undo. Try again") rather than overwriting them. When the app goes to the background, or on web when the page is hidden or closed, the changes save without a toast. Web uses a `keepalive` request so the save outlives the page.
+Leaving the poll with unsaved changes saves them without asking. A dark toast on the next screen says "✓ Response updated" for 8 seconds, with **Undo**, which sends the answers saved before. Undo is sent against the version the leave save made, so if the answers changed on another device in the meantime, it fails ("Couldn't undo. Try again") rather than overwriting them. On iOS and Android the next screen opens at once and the save finishes behind it; on web, the page waits for the save before it navigates. When the app goes to the background, or on web when the page is hidden or closed, the changes save without a toast. Web uses a `keepalive` request so the save outlives the page.
 
 A leave save that fails shows "Couldn't save your changes" instead. The draft and its pending retry stay on the device for the next visit.
 
