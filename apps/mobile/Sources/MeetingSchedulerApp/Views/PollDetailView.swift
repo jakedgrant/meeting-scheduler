@@ -42,6 +42,9 @@ private struct PollDetailScreen: View {
     @State private var hasLoaded = false
     /// "Response updated" shows for a moment after Update saves.
     @State private var showsUpdated = false
+    /// What the bars show while answering, changed inside an animation so the items move in and out
+    /// rather than pop. It follows `answerBarTarget`.
+    @State private var answerBar = AnswerBar.none
     /// Bumped by Update and Discard, which close the open answer row and comment field.
     @State private var closedEdits = 0
     @Environment(\.dismiss) private var dismiss
@@ -119,6 +122,9 @@ private struct PollDetailScreen: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
+        .onChange(of: answerBarTarget, initial: true) { old, new in
+            withAnimation(old == new ? nil : .default) { answerBar = new }
+        }
         // The host's Results tab shows the toast of a save made on leaving their answers.
         .leaveToast()
         // `ContentView`'s `.id` discards this screen and its state when the account changes, so
@@ -331,9 +337,18 @@ private struct PollDetailScreen: View {
     }
 
     /// Undo while answering the stack; afterwards Update and Discard once answers change.
+    private enum AnswerBar { case none, stack, unsavedChanges, updated }
+
+    private var answerBarTarget: AnswerBar {
+        guard model.myParticipant != nil, tab == .answers, model.isAnswering else { return .none }
+        if model.isInStack { return .stack }
+        if model.unsavedChangeCount > 0 { return .unsavedChanges }
+        return showsUpdated ? .updated : .none
+    }
+
     @ToolbarContentBuilder
     private var answerToolbarItems: some ToolbarContent {
-        if model.isInStack {
+        if answerBar == .stack {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Undo", systemImage: "arrow.uturn.backward") { undoAnswer() }
                     .labelStyle(.titleOnly)
@@ -341,7 +356,7 @@ private struct PollDetailScreen: View {
                     .opacity(model.canUndoAnswer ? 1 : 0.4)
                     .accessibilityLabel(Text("Undo last answer"))
             }
-        } else if model.unsavedChangeCount > 0 {
+        } else if answerBar == .unsavedChanges {
             // Discard sits beside Update as an undo, and Update keeps the bottom trailing spot.
             ToolbarItem(placement: .bottomBar) {
                 Button("Discard changes", systemImage: "arrow.uturn.backward") { discardChanges() }
@@ -359,7 +374,7 @@ private struct PollDetailScreen: View {
                 .accessibilityLabel(Text("Update response"))
                 .accessibilityValue(Text(UnsavedChanges.label(model.unsavedChangeCount)))
             }
-        } else if showsUpdated {
+        } else if answerBar == .updated {
             ToolbarItem(placement: .bottomBar) {
                 Label("Response updated", systemImage: "checkmark")
                     .labelStyle(.titleAndIcon)

@@ -1,5 +1,10 @@
 package com.meetingscheduler.android.ui
 
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.automirrored.filled.Undo
 import android.content.Context
@@ -183,9 +188,18 @@ fun PollDetailView(
             )
         },
         bottomBar = {
-            if (answering && !model.isInStack && (model.unsavedChangeCount > 0 || showsUpdated)) {
+            // Slides in and out rather than popping. While it leaves after Discard, it keeps the
+            // last count instead of reading "0 changes".
+            // A plain holder, not state: writing state during composition would recompose again.
+            val lastCount = remember(model) { IntArray(1) }
+            if (model.unsavedChangeCount > 0) lastCount[0] = model.unsavedChangeCount
+            AnimatedVisibility(
+                visible = answering && !model.isInStack && (model.unsavedChangeCount > 0 || showsUpdated),
+                enter = slideInVertically { it } + fadeIn(),
+                exit = slideOutVertically { it } + fadeOut(),
+            ) {
                 UnsavedChangesBar(
-                    count = model.unsavedChangeCount,
+                    count = lastCount[0],
                     showsUpdated = showsUpdated && model.unsavedChangeCount == 0,
                     isSaving = model.isSaving,
                     canUpdate = model.canUpdateResponse,
