@@ -98,6 +98,10 @@ public final class PollDetailModel {
     /// Why the last leave failed, shown with the Leave Poll button rather than with other commands.
     public private(set) var leaveError: String?
     public private(set) var isLeaving = false
+    /// The options answered in the stack on this visit, most recent last, for Undo.
+    public private(set) var answerHistory: [UUID] = []
+    /// Whether the stack was finished on this visit, rather than answers coming back saved.
+    public private(set) var finishedThisVisit = false
 
     private let auth: any AuthServiceProtocol
     private let polls: any PollServiceProtocol
@@ -207,15 +211,7 @@ public final class PollDetailModel {
     /// Time options with the most yes, then most maybe, then fewest no first, so a blank ranks
     /// above a conflict; ties go to the earliest start.
     public var rankedTimeOptions: [PollTimeOption] {
-        timeOptions
-            .map { (option: $0, stats: responseSummary(for: $0.id)) }
-            .sorted { a, b in
-                if a.stats.available != b.stats.available { return a.stats.available > b.stats.available }
-                if a.stats.maybe != b.stats.maybe { return a.stats.maybe > b.stats.maybe }
-                if a.stats.unavailable != b.stats.unavailable { return a.stats.unavailable < b.stats.unavailable }
-                return a.option.startTime < b.option.startTime
-            }
-            .map(\.option)
+        GroupResults.rank(timeOptions, participants: participants, responses: responses).map(\.option)
     }
 
     public func responseSummary(for optionId: UUID) -> ResponseSummary {
@@ -321,6 +317,178 @@ public final class PollDetailModel {
         } else {
             commentError = Self.commentTooLong
         }
+    }
+
+    // MARK: - Answering by swiping
+
+    /// Whether the viewer answers this poll now: a participant while the poll takes answers.
+    public var isAnswering: Bool { myParticipant != nil && acceptsResponses && displaysCurrentAccount }
+
+    /// Only the host switches between answers and results; anyone else who answers gets the
+    /// stack, then their answers, with the group results a screen away.
+    public var showsTabs: Bool { isCreator || !isAnswering }
+
+    /// Whether the participant has answers saved from an earlier visit or this one.
+    public var hasSavedResponse: Bool { !(editor.saved?.responses.isEmpty ?? true) }
+
+    /// The options still to answer, top card first.
+    public var stack: [UUID] {
+        SwipePoll.stackOrder(
+            options: timeOptions.map(\.id), answered: Set(editor.responses.keys), stored: editor.stackOrder)
+    }
+
+    /// Whether the screen shows the card stack: there are options to answer and saved answers
+    /// have loaded, so finishing can save.
+    public var isInStack: Bool { isAnswering && editor.saved != nil && !stack.isEmpty }
+
+    /// Coming back to answers saved on an earlier visit, rather than finishing the stack now.
+    public var isReturning: Bool { hasSavedResponse && !finishedThisVisit }
+
+    public var answeredCount: Int { timeOptions.count { editor.responses[$0.id] != nil } }
+
+    /// How many answers and comment differ from what is saved, once there is a saved response.
+    public var unsavedChangeCount: Int {
+        guard hasSavedResponse, let saved = editor.saved else { return 0 }
+        return SwipePoll.unsavedChangeCount(
+            draft: editor.responses, saved: editor.savedResponses, draftComment: editor.comment, savedComment: saved.comment)
+    }
+
+    /// Whether the participant can change answers now. Edits made while a save runs stay a draft.
+    public var canChangeAnswers: Bool {
+        isAnswering && editor.saved != nil && !editor.isLoading && !isChangingPoll && !isLoading
+    }
+
+    /// Whether Update can send the draft now.
+    public var canUpdateResponse: Bool {
+        canChangeAnswers && !editor.isSaving && !editor.needsConflictReview && unsavedChangeCount > 0
+    }
+
+    /// Whether the last answer in the stack can be taken back.
+    public var canUndoAnswer: Bool { isInStack && !answerHistory.isEmpty }
+
+    /// The host's name, for the comment field and the results footer.
+    public var hostName: String {
+        participants.first { $0.userId == poll?.creatorId }?.displayName ?? String(localized: "the host")
+    }
+
+    /// Records the top card's answer. Answering the last card saves the whole response in one
+    /// call, with no submit step, and returns that save.
+    @discardableResult
+    public func answerTop(_ status: AvailabilityStatus) -> Task<Void, Never>? {
+        guard canChangeAnswers, let top = stack.first else { return nil }
+        editor.responses[top] = status
+        editor.stackOrder = stack
+        answerHistory.append(top)
+        guard stack.isEmpty else { return nil }
+        finishedThisVisit = true
+        return save()
+    }
+
+    /// Takes back the last answer, putting its card back on top. Returns that option.
+    @discardableResult
+    public func undoLastAnswer() -> UUID? {
+        guard canUndoAnswer, let last = answerHistory.popLast() else { return nil }
+        let rest = stack
+        editor.responses[last] = nil
+        editor.stackOrder = [last] + rest
+        return last
+    }
+
+    /// Moves the top card to the bottom. Returns false when it is the last card.
+    @discardableResult
+    public func skipTop() -> Bool {
+        let order = stack
+        guard isInStack, order.count > 1 else { return false }
+        editor.stackOrder = SwipePoll.skipped(order)
+        return true
+    }
+
+    /// Changes one answer on the finished screen; the change stays a draft until Update.
+    public func pick(_ status: AvailabilityStatus, for optionId: UUID) {
+        guard canChangeAnswers else { return }
+        editor.responses[optionId] = status
+    }
+
+    /// Sends the draft as one call. The view shows "Response updated" once it saves.
+    @discardableResult
+    public func updateResponse() -> Task<Void, Never>? {
+        guard canUpdateResponse else { return nil }
+        return save()
+    }
+
+    /// Drops the draft's changes. Nothing is sent.
+    public func discardChanges() { editor.revert() }
+
+    /// After answers changed on another device: saves this device's draft over them.
+    @discardableResult
+    public func keepMine() -> Task<Void, Never>? {
+        guard let participant = myParticipant else { return nil }
+        let generation = generation
+        return auth.performSessionTask(
+            operation: { _ in
+                await self.editor.load(
+                    pollId: self.pollId, participantId: participant.id, preservingDraft: true, using: self.polls)
+                guard generation == self.generation, self.editor.saved != nil, !self.editor.needsConflictReview else { return }
+                await self.editor.save(pollId: self.pollId, participantId: participant.id, using: self.polls)
+            },
+            onSuccess: { _ in self.applySavedSnapshot() },
+            isCurrent: { generation == self.generation }
+        )
+    }
+
+    /// After answers changed on another device: drops this device's draft for them.
+    @discardableResult
+    public func useLatest() -> Task<Void, Never>? {
+        guard let participant = myParticipant else { return nil }
+        let generation = generation
+        return auth.performSessionTask(
+            operation: { _ in
+                await self.editor.load(pollId: self.pollId, participantId: participant.id, using: self.polls)
+                guard generation == self.generation else { return }
+                self.editor.revert()
+            },
+            onSuccess: { _ in self.applySavedSnapshot() },
+            isCurrent: { generation == self.generation }
+        )
+    }
+
+    /// The save leaving the screen starts when the participant has unsaved changes, for the app
+    /// to finish after the screen is gone. Nil when there is nothing to save.
+    public func leaveSave() -> LeaveSave? {
+        guard isAnswering, !isInStack, unsavedChangeCount > 0, !editor.isSaving, !editor.needsConflictReview,
+            let previous = editor.saved, let participant = myParticipant, let account = auth.currentUserId,
+            let request = editor.saveRequest(pollId: pollId, participantId: participant.id)
+        else { return nil }
+        return LeaveSave(request: request, previous: previous, accountId: account)
+    }
+
+    /// The card shown for an option's calendar: hidden with no calendar connected.
+    public func cardCalendar(for optionId: UUID) -> CardCalendar {
+        guard calendar.isEnabled else { return .hidden }
+        if isCheckingCalendar && calendarCheck == .none { return .loading }
+        if calendarCheck.busyIds.contains(optionId) {
+            let apple = (conflictEvents[optionId] ?? []).map { event in
+                CardCalendar.Row(
+                    title: event.title,
+                    detail: String(localized: "Apple Calendar · \(Self.range(event.start, event.end, allDay: event.isAllDay))"))
+            }
+            let google = (calendarCheck.googleBusy[optionId] ?? []).map { interval in
+                CardCalendar.Row(
+                    title: String(localized: "Busy"),
+                    detail: String(localized: "Google Calendar · \(Self.range(interval.start, interval.end, allDay: false))"))
+            }
+            let googleBusy = calendarCheck.busySources[optionId]?.contains(.googleCalendar) == true
+            let rows = apple + (google.isEmpty && googleBusy
+                ? [CardCalendar.Row(title: String(localized: "Busy"), detail: String(localized: "Google Calendar"))] : google)
+            return .busy(rows)
+        }
+        if calendarCheck.uncheckedIds.contains(optionId) { return .unchecked }
+        return calendarCheck.checkedSources.isEmpty ? .loading : .free
+    }
+
+    /// "7 – 8:30 PM" in the device's zone, or "All day".
+    private static func range(_ start: Date, _ end: Date, allDay: Bool) -> String {
+        allDay ? String(localized: "All day") : (start..<max(start, end)).formatted(.interval.hour().minute())
     }
 
     // MARK: - Commands
@@ -532,7 +700,6 @@ public final class PollDetailModel {
         generation == self.generation && account == auth.currentUserId && !Task.isCancelled
     }
 
-    /// Only busy options become unavailable suggestions; unchecked options are left alone.
     private func checkCalendar(generation: UInt64, account: UUID?) async {
         // The service returns an empty result when no source is enabled, which clears a stale banner on retry.
         guard let poll, !timeOptions.isEmpty, !isCheckingCalendar else { return }
@@ -559,10 +726,8 @@ public final class PollDetailModel {
                 for: option, pollTimeZone: poll.timezone, window: window)
             guard isCurrent(generation, account) else { return false }
         }
+        // Conflicts are information on the cards; they never answer for the participant.
         conflictEvents = conflicts
-        for conflictId in result.busyIds where editor.saved != nil && editor.responses[conflictId] == nil {
-            editor.responses[conflictId] = .unavailable
-        }
         return true
     }
 

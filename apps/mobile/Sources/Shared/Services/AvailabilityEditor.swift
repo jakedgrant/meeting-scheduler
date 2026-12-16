@@ -6,6 +6,8 @@ import Foundation
 public final class AvailabilityEditor {
     public var responses: [UUID: AvailabilityStatus] = [:] { didSet { retainDraft() } }
     public var comment = "" { didSet { retainDraft() } }
+    /// The order of the cards still to answer, kept so leaving mid-stack comes back to it.
+    public var stackOrder: [UUID]? { didSet { retainDraft() } }
     public private(set) var saved: AvailabilitySnapshot?
     public private(set) var isSaving = false
     public private(set) var isLoading = false
@@ -18,15 +20,20 @@ public final class AvailabilityEditor {
     private var loadGeneration: UInt64 = 0
     private var pending: SaveAvailabilityRequest?
 
-    private struct Recovery {
-        let responses: [UUID: AvailabilityStatus]
-        let comment: String
-        let notes: [UUID: String]
-        let saved: AvailabilitySnapshot?
-        let pending: SaveAvailabilityRequest?
-        let needsConflictReview: Bool
+    /// The draft kept on the device for one account and poll, so it survives the screen closing
+    /// and the app quitting.
+    struct Recovery: Codable {
+        var responses: [UUID: AvailabilityStatus]
+        var comment: String
+        var notes: [UUID: String]
+        var saved: AvailabilitySnapshot?
+        var pending: SaveAvailabilityRequest?
+        var needsConflictReview: Bool
+        var stackOrder: [UUID]?
     }
-    private static var recovery: [UUID: [UUID: Recovery]] = [:]
+
+    /// Where drafts are kept. Tests point this at their own suite.
+    public static var recoveryDefaults: UserDefaults = .standard
     private var accountId: UUID?
     private var pollId: UUID?
     private var restoring = false
@@ -34,17 +41,18 @@ public final class AvailabilityEditor {
 
     public init() {}
 
-    /// Account-scoped in-process recovery survives screen recreation and logout.
-    /// Creation's separate durable envelope remains unchanged.
+    /// Restores the account's draft for the poll, kept on the device across screens, logout and
+    /// relaunch. Creation's separate durable envelope remains unchanged.
     public func selectAccount(_ accountId: UUID?, pollId: UUID) {
         retainDraft()
         restoring = true
         self.accountId = nil; self.pollId = nil
         reset()
         self.accountId = accountId; self.pollId = pollId
-        if let accountId, let value = Self.recovery[accountId]?[pollId] {
+        if let accountId, let value = Self.recovery(accountId: accountId, pollId: pollId) {
             responses = value.responses; comment = value.comment; notes = value.notes
             saved = value.saved; pending = value.pending; needsConflictReview = value.needsConflictReview
+            stackOrder = value.stackOrder
             recoveredDraft = true
         }
         restoring = false
@@ -61,19 +69,22 @@ public final class AvailabilityEditor {
 
     private func retainDraft() {
         guard !restoring, let accountId, let pollId else { return }
-        Self.recovery[accountId, default: [:]][pollId] = Recovery(responses: responses, comment: comment,
-            notes: notes, saved: saved, pending: pending, needsConflictReview: needsConflictReview)
+        Self.store(
+            Recovery(
+                responses: responses, comment: comment, notes: notes, saved: saved, pending: pending,
+                needsConflictReview: needsConflictReview, stackOrder: stackOrder),
+            accountId: accountId, pollId: pollId)
     }
 
     /// Forgets the stored draft of a membership that was left, even after its screen closed.
     public static func forgetRecovery(accountId: UUID, pollId: UUID) {
-        recovery[accountId]?[pollId] = nil
+        recoveryDefaults.removeObject(forKey: recoveryKey(accountId: accountId, pollId: pollId))
     }
 
     /// After leaving the poll: its answers are gone, so its draft and retry identity go too.
     public func discard() {
         restoring = true
-        if let accountId, let pollId { Self.recovery[accountId]?[pollId] = nil }
+        if let accountId, let pollId { Self.forgetRecovery(accountId: accountId, pollId: pollId) }
         reset()
         restoring = false
     }
@@ -82,7 +93,7 @@ public final class AvailabilityEditor {
         recoveredDraft = false
         generation &+= 1
         loadGeneration &+= 1
-        responses = [:]; comment = ""; notes = [:]; saved = nil; pending = nil
+        responses = [:]; comment = ""; notes = [:]; saved = nil; pending = nil; stackOrder = nil
         isSaving = false; isLoading = false; needsConflictReview = false
         isClosed = false; errorMessage = nil; didSave = false
     }
@@ -98,9 +109,18 @@ public final class AvailabilityEditor {
     }
     public var isSaved: Bool {
         guard let saved else { return false }
-        let persisted = saved.responses.map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
+        return pending == nil && matches(saved)
+    }
+
+    /// The saved answers by option, for comparing the draft against.
+    public var savedResponses: [UUID: AvailabilityStatus] {
+        Dictionary(uniqueKeysWithValues: (saved?.responses ?? []).map { ($0.timeOptionId, $0.status) })
+    }
+
+    private func matches(_ snapshot: AvailabilitySnapshot) -> Bool {
+        let persisted = snapshot.responses.map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
             .sorted { $0.timeOptionId.uuidString < $1.timeOptionId.uuidString }
-        return pending == nil && answers == persisted && trimmedComment == saved.comment
+        return answers == persisted && trimmedComment == snapshot.comment
     }
 
     public func load(pollId: UUID, participantId: UUID, guestToken: String? = nil,
@@ -113,6 +133,8 @@ public final class AvailabilityEditor {
         if recoveredDraft, pending != nil { recoveredDraft = false; return }
         let identity = generation
         let retainKnownDraft = (preservingDraft || recoveredDraft) && saved != nil
+        // A kept draft built on an older version may now disagree with answers saved elsewhere.
+        let staleBase = recoveredDraft ? saved.flatMap { matches($0) ? nil : $0.version } : nil
         recoveredDraft = false
         loadGeneration &+= 1
         let request = loadGeneration
@@ -127,6 +149,10 @@ public final class AvailabilityEditor {
             needsConflictReview = false
             errorMessage = nil
             if !retainKnownDraft { adoptDraft(snapshot) }
+            if let staleBase, staleBase != snapshot.version, !matches(snapshot) {
+                needsConflictReview = true
+                errorMessage = AvailabilityCommandError.conflict.localizedDescription
+            }
             retainDraft()
         } catch {
             guard generation == identity, request == loadGeneration, !Task.isCancelled else { return }
@@ -134,13 +160,10 @@ public final class AvailabilityEditor {
         }
     }
 
-    public func save(pollId: UUID, participantId: UUID, guestToken: String? = nil, using service: any PollServiceProtocol) async {
-        guard !isSaving, !isLoading, !needsConflictReview, !isClosed else { return }
-        guard let saved else {
-            errorMessage = "Load saved responses before saving. Your draft has been retained."
-            return
-        }
-        guard comment.count <= 500 else { errorMessage = "Comment must be 500 characters or fewer."; return }
+    /// The command that saves the current draft, reusing a pending one with the same content so a
+    /// retry keeps its identity. Nil until saved answers have loaded.
+    public func saveRequest(pollId: UUID, participantId: UUID, guestToken: String? = nil) -> SaveAvailabilityRequest? {
+        guard let saved else { return nil }
         let draft = answers
         let draftComment = trimmedComment
         if pending?.responses != draft || pending?.comment != draftComment {
@@ -148,7 +171,17 @@ public final class AvailabilityEditor {
                                               expectedVersion: saved.version, participantId: participantId, guestToken: guestToken)
         }
         retainDraft()
-        guard let operation = pending else { return }
+        return pending
+    }
+
+    public func save(pollId: UUID, participantId: UUID, guestToken: String? = nil, using service: any PollServiceProtocol) async {
+        guard !isSaving, !isLoading, !needsConflictReview, !isClosed else { return }
+        guard saved != nil else {
+            errorMessage = "Load saved responses before saving. Your draft has been retained."
+            return
+        }
+        guard comment.count <= 500 else { errorMessage = "Comment must be 500 characters or fewer."; return }
+        guard let operation = saveRequest(pollId: pollId, participantId: participantId, guestToken: guestToken) else { return }
         let identity = generation
         isSaving = true; didSave = false; errorMessage = nil
         defer { if generation == identity { isSaving = false } }
@@ -159,8 +192,8 @@ public final class AvailabilityEditor {
             self.saved = snapshot
             pending = nil
             didSave = true
-            // An edit made while suspended remains a draft even though the submitted operation succeeded.
-            if answers == draft && trimmedComment == draftComment { adoptDraft(snapshot) }
+            // An edit made while the save ran remains a draft even though the submitted operation succeeded.
+            if answers == operation.responses && trimmedComment == operation.comment { adoptDraft(snapshot) }
             retainDraft()
         } catch {
             guard generation == identity, !Task.isCancelled else { return }
@@ -170,6 +203,16 @@ public final class AvailabilityEditor {
             if failure == .closed { isClosed = true }
             retainDraft()
         }
+    }
+
+    /// Drops the draft's changes, going back to what is saved. Nothing is sent.
+    public func revert() {
+        guard let saved else { return }
+        adoptDraft(saved)
+        pending = nil
+        didSave = false
+        if !needsConflictReview { errorMessage = nil }
+        retainDraft()
     }
 
     /// A saved active poll with a future or removed deadline permits another response attempt.
@@ -184,5 +227,72 @@ public final class AvailabilityEditor {
         responses = Dictionary(uniqueKeysWithValues: snapshot.responses.map { ($0.timeOptionId, $0.status) })
         notes = Dictionary(uniqueKeysWithValues: snapshot.responses.compactMap { value in value.note.map { (value.timeOptionId, $0) } })
         comment = snapshot.comment ?? ""
+    }
+
+    // MARK: - Saves that outlive the screen
+
+    /// Sends a save started as the screen closed, then records the result in the kept draft, so
+    /// the next visit opens on it. A failure leaves the kept request to retry with its identity.
+    public static func finishSave(
+        _ request: SaveAvailabilityRequest, accountId: UUID, using service: any PollServiceProtocol
+    ) async throws -> AvailabilitySnapshot {
+        do {
+            let snapshot = try await service.saveAvailability(request)
+            guard snapshot.pollId == request.pollId, snapshot.participantId == request.participantId else {
+                throw AvailabilityCommandError.invalidRequest
+            }
+            if var kept = recovery(accountId: accountId, pollId: request.pollId), kept.pending?.requestId == request.requestId {
+                kept.saved = snapshot
+                kept.pending = nil
+                kept.responses = Dictionary(uniqueKeysWithValues: snapshot.responses.map { ($0.timeOptionId, $0.status) })
+                kept.notes = Dictionary(uniqueKeysWithValues: snapshot.responses.compactMap { value in value.note.map { (value.timeOptionId, $0) } })
+                kept.comment = snapshot.comment ?? ""
+                store(kept, accountId: accountId, pollId: request.pollId)
+            }
+            return snapshot
+        } catch {
+            if (error as? AvailabilityCommandError) == .conflict,
+                var kept = recovery(accountId: accountId, pollId: request.pollId), kept.pending?.requestId == request.requestId
+            {
+                kept.pending = nil
+                kept.needsConflictReview = true
+                store(kept, accountId: accountId, pollId: request.pollId)
+            }
+            throw error
+        }
+    }
+
+    /// Puts back the answers saved before `current`, as a new save on top of it.
+    public static func undoSave(
+        restoring previous: AvailabilitySnapshot, over current: AvailabilitySnapshot, accountId: UUID,
+        using service: any PollServiceProtocol
+    ) async throws -> AvailabilitySnapshot {
+        let request = SaveAvailabilityRequest(
+            pollId: current.pollId,
+            responses: previous.responses
+                .map { AvailabilityAnswer(timeOptionId: $0.timeOptionId, status: $0.status, note: $0.note) }
+                .sorted { $0.timeOptionId.uuidString < $1.timeOptionId.uuidString },
+            comment: previous.comment,
+            expectedVersion: current.version,
+            participantId: current.participantId)
+        if var kept = recovery(accountId: accountId, pollId: current.pollId) {
+            kept.pending = request
+            store(kept, accountId: accountId, pollId: current.pollId)
+        }
+        return try await finishSave(request, accountId: accountId, using: service)
+    }
+
+    private static func recoveryKey(accountId: UUID, pollId: UUID) -> String {
+        "availability-recovery.\(accountId.uuidString).\(pollId.uuidString)"
+    }
+
+    static func recovery(accountId: UUID, pollId: UUID) -> Recovery? {
+        guard let data = recoveryDefaults.data(forKey: recoveryKey(accountId: accountId, pollId: pollId)) else { return nil }
+        return try? JSONDecoder().decode(Recovery.self, from: data)
+    }
+
+    private static func store(_ recovery: Recovery, accountId: UUID, pollId: UUID) {
+        guard let data = try? JSONEncoder().encode(recovery) else { return }
+        recoveryDefaults.set(data, forKey: recoveryKey(accountId: accountId, pollId: pollId))
     }
 }

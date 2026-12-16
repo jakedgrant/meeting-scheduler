@@ -37,15 +37,27 @@ private struct PollDetailScreen: View {
     @State private var isChangingDay = false
     /// Whether the Results tab shows the options past the leading few.
     @State private var showsMoreResults = false
+    @State private var showGroupResults = false
+    /// "Response updated" shows for a moment after Update saves.
+    @State private var showsUpdated = false
+    /// Bumped by Update and Discard, which close the open answer row and comment field.
+    @State private var closedEdits = 0
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.pollService) private var pollService
+    @Environment(LeaveSaveCenter.self) private var leaveSaves: LeaveSaveCenter?
 
     init(model: PollDetailModel) {
         _model = State(initialValue: model)
     }
 
     private var tab: PollTab {
-        chosenTab ?? (model.myParticipant != nil && model.acceptsResponses ? .answers : .results)
+        guard model.showsTabs else { return .answers }
+        return chosenTab ?? (model.isAnswering ? .answers : .results)
     }
+
+    /// Whether the screen shows the stack, rather than the list.
+    private var showsStack: Bool { model.isInStack && tab == .answers }
 
     private var editor: AvailabilityEditor { model.editor }
     private var pollId: UUID { model.pollId }
@@ -72,7 +84,11 @@ private struct PollDetailScreen: View {
             if model.showsLoading {
                 ProgressView("Loading poll...")
             } else if let poll = poll {
-                pollContent(poll)
+                if showsStack {
+                    stackContent(poll)
+                } else {
+                    pollContent(poll)
+                }
             } else if model.requiresMembership {
                 ContentUnavailableView {
                     Label("Join poll", systemImage: "person.badge.plus")
@@ -104,7 +120,18 @@ private struct PollDetailScreen: View {
         // `ContentView`'s `.id` discards this screen and its state when the account changes, so
         // nothing here needs to watch the account.
         .task { await model.load() }
-        .onDisappear { model.suspend() }
+        .onDisappear {
+            // Leaving with unsaved changes saves them, with an Undo on the next screen; nothing asks.
+            if let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
+            model.suspend()
+        }
+        // Closing or backgrounding the app saves too, without a toast.
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .background, !model.isInStack { model.updateResponse() }
+        }
+        .navigationDestination(isPresented: $showGroupResults) {
+            GroupResultsView(pollId: pollId, viewerParticipantId: model.myParticipant?.id)
+        }
         // A window saved in Settings, or loaded from another device's change, asks a new question.
         // A change during a running check is picked up by that check.
         .onChange(of: model.conflictWindow) {
@@ -228,11 +255,8 @@ private struct PollDetailScreen: View {
             ToolbarSpacer(.flexible, placement: .bottomBar)
 
             if model.myParticipant != nil {
-                // Saving belongs to the viewer's own answers, and only while the poll takes them.
-                if tab == .answers && model.acceptsResponses {
-                    ToolbarItem(placement: .bottomBar) {
-                        submitButton
-                    }
+                if tab == .answers && model.isAnswering {
+                    answerToolbarItems
                 }
             } else if poll.status == .active {
                 ToolbarItem(placement: .bottomBar) {
@@ -285,21 +309,128 @@ private struct PollDetailScreen: View {
         .disabled(!model.canMutatePoll)
     }
 
-    private var submitButton: some View {
-        let title: LocalizedStringKey = editor.errorMessage == nil ? "Save Answers" : "Retry Save"
-        return Button {
-            model.save()
-        } label: {
-            if editor.isSaving {
-                ProgressView()
-            } else {
-                Label(title, systemImage: "arrow.up")
+    /// Undo while answering the stack; afterwards Update and Discard once answers change.
+    @ToolbarContentBuilder
+    private var answerToolbarItems: some ToolbarContent {
+        if model.isInStack {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Undo", systemImage: "arrow.uturn.backward") { undoAnswer() }
+                    .labelStyle(.titleOnly)
+                    .disabled(!model.canUndoAnswer)
+                    .opacity(model.canUndoAnswer ? 1 : 0.4)
+                    .accessibilityLabel(Text("Undo last answer"))
+            }
+        } else if model.unsavedChangeCount > 0 {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    updateResponse()
+                } label: {
+                    if editor.isSaving { ProgressView() } else { Text("Update") }
+                }
+                .meetfulProminentButton()
+                .disabled(!model.canUpdateResponse)
+                .accessibilityLabel(Text("Update response"))
+                .accessibilityValue(Text(UnsavedChanges.label(model.unsavedChangeCount)))
+            }
+            ToolbarItem(placement: .bottomBar) {
+                Button("Discard changes", role: .destructive) { discardChanges() }
+                    .disabled(editor.isSaving)
+            }
+        } else if showsUpdated {
+            ToolbarItem(placement: .bottomBar) {
+                Label("Response updated", systemImage: "checkmark")
+                    .labelStyle(.titleAndIcon)
+                    .foregroundStyle(Color.mfPine)
             }
         }
-        .accessibilityLabel(Text(title))
-        // Prominent, so the bar draws it in the accent tint.
-        .meetfulProminentButton()
-        .disabled(!model.canSave)
+    }
+
+    // MARK: - Answering
+
+    private func announce(_ message: String) {
+        AccessibilityNotification.Announcement(message).post()
+    }
+
+    private func spokenName(_ id: UUID?) -> String {
+        guard let id, let option = model.timeOptions.first(where: { $0.id == id }) else { return "" }
+        return SwipeCard(option: option, pollTimeZone: poll?.timezone, calendar: .hidden).spokenName
+    }
+
+    private func answerTop(_ status: AvailabilityStatus) {
+        leaveSaves?.dismissAll()
+        let total = model.timeOptions.count
+        guard let save = model.answerTop(status) else {
+            if !model.stack.isEmpty {
+                announce(String(localized: "\(status.swipeLabel). Next: \(spokenName(model.stack.first)). \(model.answeredCount) of \(total) answered."))
+            }
+            return
+        }
+        Task {
+            await save.value
+            announce(model.hasSavedResponse
+                ? String(localized: "All \(total) answered. Your availability is saved.")
+                : String(localized: "Couldn't save. Try again."))
+        }
+    }
+
+    private func undoAnswer() {
+        guard let id = model.undoLastAnswer() else { return }
+        announce(String(localized: "Undid \(spokenName(id)). Answer it again."))
+    }
+
+    private func skipTop() {
+        if model.skipTop() {
+            announce(String(localized: "Skipped. Next: \(spokenName(model.stack.first))."))
+        } else {
+            announce(String(localized: "Last option"))
+        }
+    }
+
+    private func updateResponse() {
+        guard let save = model.updateResponse() else { return }
+        Task {
+            await save.value
+            guard editor.didSave else { return }
+            closedEdits += 1
+            showsUpdated = true
+            announce(String(localized: "Response updated."))
+            try? await Task.sleep(for: .seconds(2.5))
+            showsUpdated = false
+        }
+    }
+
+    private func discardChanges() {
+        model.discardChanges()
+        closedEdits += 1
+        announce(String(localized: "Changes discarded."))
+    }
+
+    /// The header, then the cards. Not a list: a list would take the cards' vertical drags.
+    private func stackContent(_ poll: Poll) -> some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                headerContent(poll)
+                if model.showsTabs { tabPicker }
+                Text("\(model.answeredCount) of \(model.timeOptions.count) answered")
+                    .font(.mfSubheadline.weight(.semibold))
+                    .foregroundStyle(Color.mfMuted)
+                SwipeCardStack(
+                    cards: model.stack.prefix(3).compactMap { id in
+                        model.timeOptions.first { $0.id == id }.map {
+                            SwipeCard(option: $0, pollTimeZone: poll.timezone, calendar: model.cardCalendar(for: id))
+                        }
+                    },
+                    total: model.timeOptions.count,
+                    position: { id in (model.timeOptions.firstIndex { $0.id == id } ?? 0) + 1 },
+                    onAnswer: { answerTop($0) },
+                    onSkip: { skipTop() }
+                )
+                .padding(.top, 8)
+            }
+            .padding(.horizontal, 20)
+            .padding(.bottom, 24)
+        }
+        .scrollBounceBehavior(.basedOnSize)
     }
 
     // MARK: - Main Content
@@ -317,11 +448,15 @@ private struct PollDetailScreen: View {
             responseFeedbackSection
             finalDaySection(poll)
             closedNoticeSection
-            tabPickerSection
+            if model.showsTabs { tabPickerSection }
             switch tab {
             case .answers:
-                timeOptionsSection(poll)
-                commentSection
+                if model.isAnswering {
+                    answeringSections
+                } else {
+                    timeOptionsSection(poll)
+                    commentSection
+                }
             case .results:
                 resultsSection(poll)
                 closePollButtonSection(poll)
@@ -340,50 +475,57 @@ private struct PollDetailScreen: View {
     private func pollHeader(_ poll: Poll) -> some View {
         Section {
         } header: {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 8) {
-                    StatusBadge(status: poll.status)
-                    if poll.status == .active, model.deadlineStatus == .closingSoon {
-                        Text("Closes soon")
-                            .font(.mfCaption)
-                            .fontWeight(.semibold)
-                            .foregroundStyle(Color.mfInk)
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .background(Color.mfWarnBg, in: Capsule())
-                    }
-                }
-                Text(metaLine(poll))
-                    .font(.mfSubheadline)
-                    // A fixed color: the hierarchical `.secondary` would resolve against the
-                    // header's own secondary style and come out a step lighter.
-                    .foregroundStyle(Color.mfMuted)
-                if let description = poll.description, !description.isEmpty {
-                    Text(description)
-                        .font(.mfBody)
-                        .foregroundStyle(Color.mfMuted)
+            headerContent(poll)
+                .textCase(nil)
+                .listRowInsets(EdgeInsets())
+        }
+    }
+
+    private func headerContent(_ poll: Poll) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 8) {
+                StatusBadge(status: poll.status)
+                if poll.status == .active, model.deadlineStatus == .closingSoon {
+                    Text("Closes soon")
+                        .font(.mfCaption)
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Color.mfInk)
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 2)
+                        .background(Color.mfWarnBg, in: Capsule())
                 }
             }
-            .textCase(nil)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .listRowInsets(EdgeInsets())
+            Text(metaLine(poll))
+                .font(.mfSubheadline)
+                // A fixed color: the hierarchical `.secondary` would resolve against the
+                // header's own secondary style and come out a step lighter.
+                .foregroundStyle(Color.mfMuted)
+            if let description = poll.description, !description.isEmpty {
+                Text(description)
+                    .font(.mfBody)
+                    .foregroundStyle(Color.mfMuted)
+            }
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     /// "You host · Dana's house · 7 of 9 answered · closes Fri, Jan 9".
     private func metaLine(_ poll: Poll) -> String {
         let host = model.participants.first { $0.userId == poll.creatorId }
         let closes = poll.status == .active ? poll.closesAt : nil
+        // Someone answering sees who asks and by when; the group's count waits on the results.
+        let answeringGuest = model.isAnswering && !model.isCreator
         return [
-            model.isCreator ? String(localized: "You host") : host.map { String(localized: "Hosted by \($0.displayName)") },
+            model.isCreator ? String(localized: "You host") : host.map { answeringGuest ? $0.displayName : String(localized: "Hosted by \($0.displayName)") },
             poll.location,
-            model.participants.isEmpty ? nil : PollResultsText.answeredLabel(model.participants),
+            model.participants.isEmpty || answeringGuest ? nil : PollResultsText.answeredLabel(model.participants),
             closes.map { closes in
                 // A due date's deadline is the start of the next day, so name the day its last moment falls on.
                 let zone = TimeZone(identifier: poll.timezone) ?? .gmt
                 let date = CalendarDay.dueDate(for: closes, in: zone).pickerDate()
                     .formatted(.dateTime.weekday(.abbreviated).month(.abbreviated).day())
-                return model.deadlineStatus == .pastDue ? String(localized: "closed \(date)") : String(localized: "closes \(date)")
+                if model.deadlineStatus == .pastDue { return String(localized: "closed \(date)") }
+                return answeringGuest ? String(localized: "answer by \(date)") : String(localized: "closes \(date)")
             },
         ]
         .compactMap { $0 }
@@ -420,6 +562,8 @@ private struct PollDetailScreen: View {
 
     /// Leaving the results also leaves a day change, so the "It's set" card comes back.
     private func selectTab(_ tab: PollTab) {
+        // The host leaving their answers with changes saves them, as leaving the screen does.
+        if tab != .answers, let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
         chosenTab = tab
         if tab == .answers { isChangingDay = false }
     }
@@ -427,15 +571,29 @@ private struct PollDetailScreen: View {
     /// The two views of the poll: the viewer's own answers, and everyone's results.
     private var tabPickerSection: some View {
         Section {
-            // A closure, not the `selectTab` method itself: Swift 6.3 crashes building the thunk for
-            // a method reference here.
-            Picker("Poll views", selection: Binding(get: { tab }, set: { selectTab($0) })) {
-                Text("Your answers").tag(PollTab.answers)
-                Text("Results").tag(PollTab.results)
-            }
-            .pickerStyle(.segmented)
-            .listRowInsets(EdgeInsets())
-            .listRowBackground(Color.clear)
+            tabPicker
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+        }
+    }
+
+    private var tabPicker: some View {
+        // A closure, not the `selectTab` method itself: Swift 6.3 crashes building the thunk for
+        // a method reference here.
+        Picker("Poll views", selection: Binding(get: { tab }, set: { selectTab($0) })) {
+            Text("Your answers").tag(PollTab.answers)
+            Text("Results").tag(PollTab.results)
+        }
+        .pickerStyle(.segmented)
+    }
+
+    /// The answers once the stack is done, or while they load.
+    @ViewBuilder
+    private var answeringSections: some View {
+        if editor.saved != nil {
+            FinishedAnswersSections(model: model, closedEdits: closedEdits) { showGroupResults = true }
+        } else if editor.isLoading || model.isLoading {
+            Section { ProgressView().frame(maxWidth: .infinity) }
         }
     }
 
@@ -646,7 +804,26 @@ private struct PollDetailScreen: View {
         if let actionError = model.actionError {
             Section { Text(actionError).foregroundStyle(Color.mfDanger).accessibilityIdentifier("poll-action-error") }
         }
-        if let message = editor.errorMessage {
+        if model.isAnswering, editor.needsConflictReview {
+            Section {
+                Text("Your answers changed on another device")
+                    .font(.mfBody.weight(.semibold))
+                    .accessibilityIdentifier("availability-save-error")
+                Button("Keep mine") { model.keepMine() }
+                    .disabled(editor.isLoading || editor.isSaving)
+                Button("Use the latest") { model.useLatest() }
+                    .disabled(editor.isLoading || editor.isSaving)
+            }
+        } else if model.isAnswering, editor.saved != nil, editor.errorMessage != nil {
+            // The finished screen reports a failed first save itself.
+            if model.hasSavedResponse {
+                Section {
+                    Text("Couldn't save. Try again")
+                        .foregroundStyle(Color.mfDanger)
+                        .accessibilityIdentifier("availability-save-error")
+                }
+            }
+        } else if let message = editor.errorMessage {
             Section {
                 Text(message).foregroundStyle(Color.mfDanger).accessibilityIdentifier("availability-save-error")
                 if model.myParticipant != nil, editor.saved == nil || editor.needsConflictReview {
@@ -657,7 +834,7 @@ private struct PollDetailScreen: View {
                 }
             }
         }
-        if editor.didSave && editor.isSaved {
+        if editor.didSave && editor.isSaved && !model.isAnswering {
             Section { Label("Responses saved", systemImage: "checkmark.circle").foregroundStyle(Color.mfPine) }
         }
     }

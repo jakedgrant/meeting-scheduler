@@ -48,6 +48,8 @@ struct MainTabView: View {
 
     @Binding var pendingPollLink: PollLink?
     @State private var selectedTab = MainTab.meets
+    /// Finishes saves made on leaving a poll and shows their Undo toast over whichever screen is next.
+    @State private var leaveSaves = LeaveSaveCenter()
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -63,6 +65,8 @@ struct MainTabView: View {
                 }
                 .tag(MainTab.settings)
         }
+        .overlay(alignment: .bottom) { LeaveToastOverlay(center: leaveSaves) }
+        .environment(leaveSaves)
         // The Meets tab opens the poll; this only brings that tab forward.
         .onChange(of: pendingPollLink, initial: true) {
             if pendingPollLink != nil { selectedTab = .meets }
