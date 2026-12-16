@@ -71,7 +71,7 @@ Each check returns, per source, either the set of busy option IDs or "could not 
 | Couldn't check | Not busy, and at least one enabled source failed. | "Couldn't check" badge; on a swipe card, "Couldn't check your calendar". |
 | Free | Not busy, and every enabled source was checked. | No badge; on a swipe card, "You're free · Nothing on your calendars then". |
 
-A swipe card shows a shimmer while the check runs and no calendar section at all when the viewer has no calendar connected. A device event row names the event and "Apple Calendar · 6–7 PM" (iOS) or its calendar and time (Android); a Google row says "Busy" and "Google Calendar · 6–7 PM", because FreeBusy returns no event details.
+A swipe card shows a shimmer while the check runs and no calendar section at all when the viewer has no calendar connected. A device event row names the event and "Apple Calendar · 6–7 PM" (iOS) or its calendar and time (Android); a Google row says "Busy" and "Google Calendar · " followed by the busy interval FreeBusy reported, because FreeBusy returns no event details. With a conflict window, that interval can fall outside the option's own time.
 
 A failed source covers no options, so when any source fails, every option that isn't busy is marked "Couldn't check". The banner names the failed sources ("Google Calendar (primary calendar) couldn't be checked…") with a **Retry calendar check** action. After a check with no failures, a caption names what was read, for example "Checked Apple Calendar and Google Calendar (primary calendar)."
 

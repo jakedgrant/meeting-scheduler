@@ -6,6 +6,7 @@ import { browser } from '$app/environment'
 import { captureSession, transitionSession } from '$lib/session-scope'
 import { sessionOwner } from '$lib/owned-auth'
 import { createSessionExpiry } from '$lib/session-expiry'
+import { forgetDeviceDrafts } from '$lib/availability-editor'
 
 // Core auth stores
 export const user = writable<User | null>(null)
@@ -252,6 +253,8 @@ export async function signOut() {
   // Visible state and command ownership end before SDK initialization, a
   // queued credential installation or remote revocation can delay cleanup.
   acceptSession(null, 'EXPLICIT_SIGN_OUT')
+  // The poll page let go of the account's draft as the user cleared, so nothing writes it back.
+  forgetDeviceDrafts(original.user.id)
   const endedScope = captureSession()
   void ownedAuth.syncRealtime(null).catch(() => {})
   const { local, remote } = ownedAuth.signOut(original)

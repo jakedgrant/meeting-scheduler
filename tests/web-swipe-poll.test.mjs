@@ -15,7 +15,7 @@ const directory = await mkdtemp(join(tmpdir(), 'web-swipe-poll-'));
 const output = join(directory, 'bundle.mjs');
 await build({
   stdin: {
-    contents: `export * from '${lib}/swipe-poll.ts'; export * from '${lib}/leave-save.ts'; export {createAvailabilityEditor} from '${lib}/availability-editor.ts'; export {get} from 'svelte/store';`,
+    contents: `export * from '${lib}/swipe-poll.ts'; export * from '${lib}/leave-save.ts'; export {createAvailabilityEditor, forgetDeviceDrafts} from '${lib}/availability-editor.ts'; export {get} from 'svelte/store';`,
     resolveDir: join(root, 'apps/web')
   },
   outfile: output, bundle: true, platform: 'node', format: 'esm', tsconfigRaw: {}
@@ -233,4 +233,26 @@ test('Use the latest drops the draft for the newest saved version', async () => 
   assert.equal(state.responses[optionA].status, 'unavailable');
   assert.equal(state.comment, 'From the phone');
   assert.equal(calls.length, 1);
+});
+
+test('signing out drops only that account\'s kept drafts and card orders', () => {
+  const store = new Map([
+    ['meeting-scheduler:availability:user-a:poll:participant', '{"comment":"private"}'],
+    ['meeting-scheduler:swipe-stack:user-a:poll', '["x"]'],
+    ['meeting-scheduler:availability:user-b:poll:participant', '{}'],
+    ['unrelated', '1']
+  ]);
+  globalThis.localStorage = {
+    get length() { return store.size; },
+    key: index => [...store.keys()][index] ?? null,
+    getItem: key => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, value),
+    removeItem: key => store.delete(key)
+  };
+  try {
+    swipe.forgetDeviceDrafts('user-a');
+    assert.deepEqual([...store.keys()], ['meeting-scheduler:availability:user-b:poll:participant', 'unrelated']);
+  } finally {
+    delete globalThis.localStorage;
+  }
 });

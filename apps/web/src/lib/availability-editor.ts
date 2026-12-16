@@ -90,6 +90,22 @@ function forgetRecovery(key: string) {
 	try { deviceStorage()?.removeItem(key) } catch { /* Save is authoritative. */ }
 }
 
+/**
+ * After an explicit sign-out: drops the account's kept drafts and card orders, comments included,
+ * so the next person on this browser can't read them. Run after the editor's owner changes, since
+ * changing owner writes the current draft one last time.
+ */
+export function forgetDeviceDrafts(owner: string) {
+	const prefixes = [`meeting-scheduler:availability:${owner}:`, `meeting-scheduler:swipe-stack:${owner}:`]
+	for (const key of [...recovery.keys()]) if (prefixes.some(prefix => key.startsWith(prefix))) recovery.delete(key)
+	try {
+		const storage = deviceStorage()
+		if (!storage) return
+		const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+		for (const key of keys) if (key && prefixes.some(prefix => key.startsWith(prefix))) storage.removeItem(key)
+	} catch { /* Nothing kept to remove. */ }
+}
+
 /** Shared by the poll page and its in-process integration tests. */
 export function createAvailabilityEditor(commands: {
 	save: (save: AvailabilitySave) => Promise<AvailabilitySnapshot>

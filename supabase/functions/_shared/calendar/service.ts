@@ -538,10 +538,9 @@ export class CalendarService {
         Date.parse(interval.end) > windows[index].start
       );
       if (overlapping.length) {
-        busyByOption[option.id] = overlapping.map(({ start, end }) => ({
-          start,
-          end,
-        }));
+        busyByOption[option.id] = overlapping
+          .map(({ start, end }) => ({ start, end }))
+          .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
       }
     });
     return {

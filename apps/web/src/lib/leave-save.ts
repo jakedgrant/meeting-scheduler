@@ -1,4 +1,5 @@
 import { writable } from 'svelte/store'
+import { sessionIdentity } from './session-scope'
 import type { AvailabilitySave, AvailabilitySnapshot } from './availability-editor'
 
 /** What the screen after a leave-save says: saved with an Undo, undone, or the save failed. */
@@ -12,6 +13,12 @@ export const UNDONE_TOAST_MS = 2000
 
 let sequence = 0
 export const leaveToast = writable<(LeaveToast & { id: number }) | null>(null)
+// The toast and its Undo belong to the account that left; a sign-out or switch ends them.
+let generation: number | null = null
+sessionIdentity.subscribe(identity => {
+	if (generation !== null && identity.generation !== generation) leaveToast.set(null)
+	generation = identity.generation
+})
 /** Bumped after an Undo goes through, so a page showing results can fetch them again. */
 export const leaveUndone = writable(0)
 
