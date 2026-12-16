@@ -75,6 +75,7 @@ fun GroupResultsView(
                 },
             )
         },
+        snackbarHost = { LeaveToastHost(leaveSaves) },
     ) { padding ->
         val current = results
         when {
@@ -174,6 +175,10 @@ private fun ResultCard(row: GroupResults.Row, pollTimeZone: String, clock: Clock
 
 /** The dark toast that confirms a save made on leaving the poll, with Undo for 8 seconds. */
 @Composable
+/**
+ * The leave save's toast. Each screen puts it in its Scaffold's `snackbarHost` slot, which Material
+ * keeps above that screen's bottom bar, so it never covers the bar's buttons or the tab bar.
+ */
 fun LeaveToastHost(center: LeaveSaveCenter, modifier: Modifier = Modifier) {
     val toast = center.toast ?: return
     val id = center.toastId
@@ -191,7 +196,7 @@ fun LeaveToastHost(center: LeaveSaveCenter, modifier: Modifier = Modifier) {
     val background = LightMeetfulColors.ink
     Row(
         modifier
-            .padding(start = 16.dp, end = 16.dp, bottom = 28.dp)
+            .padding(horizontal = 16.dp, vertical = 8.dp)
             .fillMaxWidth()
             .heightIn(min = 52.dp)
             .background(background, RoundedCornerShape(50))

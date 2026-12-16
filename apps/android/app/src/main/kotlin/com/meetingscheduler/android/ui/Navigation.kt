@@ -42,6 +42,7 @@ fun PollNavHost(
         composable(Screen.PollList.route) {
             PollListView(
                 pollService = pollService,
+                leaveSaves = leaveSaves,
                 onNavigateToPoll = { pollId ->
                     navController.navigate(Screen.PollDetail.createRoute(pollId))
                 },

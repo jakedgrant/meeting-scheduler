@@ -119,6 +119,8 @@ private struct PollDetailScreen: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         .toolbar { toolbarContent }
+        // The host's Results tab shows the toast of a save made on leaving their answers.
+        .leaveToast()
         // `ContentView`'s `.id` discards this screen and its state when the account changes, so
         // nothing here needs to watch the account.
         // Once per visit: coming back from Group results keeps the live answers and any save still running.

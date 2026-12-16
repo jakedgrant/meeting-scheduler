@@ -1,5 +1,7 @@
 package com.meetingscheduler.android.ui
 
+import androidx.compose.material.icons.filled.ArrowUpward
+import androidx.compose.material.icons.automirrored.filled.Undo
 import android.content.Context
 import android.content.Intent
 import android.provider.CalendarContract
@@ -162,14 +164,6 @@ fun PollDetailView(
                             enabled = model.canUndoAnswer,
                             modifier = Modifier.semantics { contentDescription = "Undo last answer" },
                         ) { Text("Undo") }
-                    } else if (answering && model.unsavedChangeCount > 0) {
-                        Button(
-                            onClick = ::updateResponse,
-                            enabled = model.canUpdateResponse,
-                            modifier = Modifier.semantics {
-                                contentDescription = "Update response, ${SwipePoll.unsavedLabel(model.unsavedChangeCount)}"
-                            },
-                        ) { if (model.isSaving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Update") }
                     }
                     IconButton(enabled = !model.isLoading && !model.isMutatingPoll, onClick = {
                         holder.launch { load(forceRefresh = true) }
@@ -193,15 +187,19 @@ fun PollDetailView(
                 UnsavedChangesBar(
                     count = model.unsavedChangeCount,
                     showsUpdated = showsUpdated && model.unsavedChangeCount == 0,
-                    enabled = !model.isSaving,
+                    isSaving = model.isSaving,
+                    canUpdate = model.canUpdateResponse,
                     onDiscard = {
                         model.discardChanges()
                         closedEdits += 1
                         announce("Changes discarded.")
                     },
+                    onUpdate = ::updateResponse,
                 )
             }
-        }
+        },
+        // Above the bottom bar, as on every screen that shows the toast (the host's Results tab here).
+        snackbarHost = { LeaveToastHost(leaveSaves) },
     ) { padding ->
         if (model.isLoading && poll == null) {
             Box(
@@ -717,9 +715,14 @@ private fun PollTabs(tab: PollTab, onSelect: (PollTab) -> Unit) {
     }
 }
 
-/** Pinned under changed answers: how many changes wait for Update, and Discard. */
+/**
+ * Pinned under changed answers: how many changes wait, then Discard as an undo and Update at the
+ * trailing end, where Save answers was.
+ */
 @Composable
-private fun UnsavedChangesBar(count: Int, showsUpdated: Boolean, enabled: Boolean, onDiscard: () -> Unit) {
+private fun UnsavedChangesBar(
+    count: Int, showsUpdated: Boolean, isSaving: Boolean, canUpdate: Boolean, onDiscard: () -> Unit, onUpdate: () -> Unit,
+) {
     val colors = MeetfulTheme.colors
     Surface(color = if (showsUpdated) colors.pineTint else MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
         Row(
@@ -737,8 +740,24 @@ private fun UnsavedChangesBar(count: Int, showsUpdated: Boolean, enabled: Boolea
             } else {
                 Text(SwipePoll.unsavedLabel(count), style = MaterialTheme.typography.bodyMedium, color = colors.muted,
                     modifier = Modifier.weight(1f))
-                TextButton(onClick = onDiscard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
-                    Text("Discard changes")
+                IconButton(onClick = onDiscard, enabled = !isSaving) {
+                    Icon(Icons.AutoMirrored.Filled.Undo, "Discard changes")
+                }
+                Spacer(Modifier.width(8.dp))
+                Button(
+                    onClick = onUpdate,
+                    enabled = canUpdate,
+                    modifier = Modifier.heightIn(min = 48.dp).semantics {
+                        contentDescription = "Update response, ${SwipePoll.unsavedLabel(count)}"
+                    },
+                ) {
+                    if (isSaving) {
+                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = MaterialTheme.colorScheme.onPrimary)
+                    } else {
+                        Icon(Icons.Default.ArrowUpward, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Update")
+                    }
                 }
             }
         }

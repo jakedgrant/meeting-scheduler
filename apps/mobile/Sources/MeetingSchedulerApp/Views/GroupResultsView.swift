@@ -27,6 +27,7 @@ struct GroupResultsView: View {
                 ProgressView()
             }
         }
+        .leaveToast()
         .navigationTitle("Group results")
         .meetfulBackground()
         #if os(iOS)
@@ -157,7 +158,23 @@ struct GroupResultsView: View {
 // MARK: - LeaveToastOverlay
 
 /// The dark toast that confirms a save made on leaving the poll, with Undo for 8 seconds.
-struct LeaveToastOverlay: View {
+extension View {
+    /// Shows the leave save's toast at the bottom of this screen. As a safe-area inset it sits above
+    /// the screen's bottom toolbar and the tab bar instead of covering them.
+    func leaveToast() -> some View {
+        modifier(LeaveToastInset())
+    }
+}
+
+private struct LeaveToastInset: ViewModifier {
+    @Environment(\.leaveSaves) private var leaveSaves
+
+    func body(content: Content) -> some View {
+        content.safeAreaInset(edge: .bottom, spacing: 0) { LeaveToastOverlay(center: leaveSaves) }
+    }
+}
+
+private struct LeaveToastOverlay: View {
     let center: LeaveSaveCenter
 
     var body: some View {
@@ -183,7 +200,7 @@ struct LeaveToastOverlay: View {
                 // Dark in both appearances, so the marigold Undo keeps its contrast.
                 .environment(\.colorScheme, .light)
                 .padding(.horizontal, 16)
-                .padding(.bottom, 28)
+                .padding(.vertical, 8)
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 .accessibilityElement(children: .contain)
                 .task(id: center.toastId) {

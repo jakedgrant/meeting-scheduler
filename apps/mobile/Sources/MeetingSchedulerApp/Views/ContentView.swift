@@ -48,7 +48,6 @@ struct MainTabView: View {
 
     @Binding var pendingPollLink: PollLink?
     @State private var selectedTab = MainTab.meets
-    @Environment(\.leaveSaves) private var leaveSaves
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -64,7 +63,6 @@ struct MainTabView: View {
                 }
                 .tag(MainTab.settings)
         }
-        .overlay(alignment: .bottom) { LeaveToastOverlay(center: leaveSaves) }
         // The Meets tab opens the poll; this only brings that tab forward.
         .onChange(of: pendingPollLink, initial: true) {
             if pendingPollLink != nil { selectedTab = .meets }

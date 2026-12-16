@@ -168,6 +168,7 @@ class NavigationScopingTest {
                         // The real screen: it resolves its holder from the entry's store.
                         PollListView(
                             pollService = listPolls,
+                            leaveSaves = com.meetingscheduler.android.services.LeaveSaveCenter(androidx.compose.runtime.rememberCoroutineScope()),
                             onNavigateToPoll = { nav.navigate("child") },
                             onNavigateToCreatePoll = { nav.navigate("create") },
                             onNavigateToPaywall = {},

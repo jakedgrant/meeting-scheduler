@@ -48,6 +48,7 @@ struct PollListView: View {
                     pollList
                 }
             }
+            .leaveToast()
             .navigationTitle(selectedFilter.title)
             .meetfulBackground()
             .toolbar {
