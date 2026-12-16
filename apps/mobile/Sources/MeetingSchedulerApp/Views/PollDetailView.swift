@@ -138,7 +138,8 @@ private struct PollDetailScreen: View {
         // "Response updated" shows for a moment; a second Update restarts the moment.
         .task(id: closedEdits) {
             guard showsUpdated else { return }
-            try? await Task.sleep(for: .seconds(2.5))
+            // Cancelled by a newer Update, which starts its own moment.
+            guard (try? await Task.sleep(for: .seconds(2.5))) != nil else { return }
             showsUpdated = false
         }
         // Closing or backgrounding the app saves too, without a toast.

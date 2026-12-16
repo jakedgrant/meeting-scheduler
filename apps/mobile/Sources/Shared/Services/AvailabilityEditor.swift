@@ -49,13 +49,16 @@ public final class AvailabilityEditor {
         self.accountId = nil; self.pollId = nil
         reset()
         self.accountId = accountId; self.pollId = pollId
-        if let accountId, let value = Self.recovery(accountId: accountId, pollId: pollId) {
-            responses = value.responses; comment = value.comment; notes = value.notes
-            saved = value.saved; pending = value.pending; needsConflictReview = value.needsConflictReview
-            stackOrder = value.stackOrder
-            recoveredDraft = true
-        }
+        restoreRecovery()
         restoring = false
+    }
+
+    private func restoreRecovery() {
+        guard let accountId, let pollId, let value = Self.recovery(accountId: accountId, pollId: pollId) else { return }
+        responses = value.responses; comment = value.comment; notes = value.notes
+        saved = value.saved; pending = value.pending; needsConflictReview = value.needsConflictReview
+        stackOrder = value.stackOrder
+        recoveredDraft = true
     }
 
     /// Retain retry identity, then fence suspended work when its screen leaves.
@@ -127,6 +130,16 @@ public final class AvailabilityEditor {
         // An ambiguous command must retry its original version and UUID. A read
         // here would discard that envelope after a lost successful reply.
         // So it is resent, which an idempotent request makes safe, rather than replaced by a read.
+        // A leave save of this same request may still be running from the last visit. Sending it
+        // again at the same moment could fail one of the two, so wait for it and read what it left.
+        if recoveredDraft, let requestId = pending?.requestId, let running = Self.leaveSavesInFlight[requestId] {
+            let identity = generation
+            _ = try? await running.value
+            guard generation == identity else { return }
+            restoring = true
+            restoreRecovery()
+            restoring = false
+        }
         if recoveredDraft, pending != nil {
             recoveredDraft = false
             await save(pollId: pollId, participantId: participantId, guestToken: guestToken, using: service)
@@ -262,6 +275,19 @@ public final class AvailabilityEditor {
     /// Sends a save started as the screen closed, then records the result in the kept draft, so
     /// the next visit opens on it. A failure leaves the kept request to retry with its identity.
     public static func finishSave(
+        _ request: SaveAvailabilityRequest, accountId: UUID, using service: any PollServiceProtocol
+    ) async throws -> AvailabilitySnapshot {
+        let running = Task { try await sendLeaveSave(request, accountId: accountId, using: service) }
+        leaveSavesInFlight[request.requestId] = running
+        defer { leaveSavesInFlight[request.requestId] = nil }
+        return try await running.value
+    }
+
+    /// Leave saves still running, by request, so a screen reopened meanwhile waits for one
+    /// instead of sending the same request alongside it.
+    private static var leaveSavesInFlight: [UUID: Task<AvailabilitySnapshot, any Error>] = [:]
+
+    private static func sendLeaveSave(
         _ request: SaveAvailabilityRequest, accountId: UUID, using service: any PollServiceProtocol
     ) async throws -> AvailabilitySnapshot {
         do {

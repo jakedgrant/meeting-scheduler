@@ -307,6 +307,39 @@ final class SwipePollTests: XCTestCase {
         XCTAssertEqual(fixture.model.editor.saved?.responses.first { $0.timeOptionId == fixture.options[0].id }?.status, .unavailable)
     }
 
+    func testReopeningDuringALeaveSaveWaitsForItInsteadOfSendingItAgain() async {
+        let fixture = fixture(saved: [.available, .maybe, .unavailable])
+        await fixture.model.load()
+        fixture.model.pick(.unavailable, for: fixture.options[0].id)
+        guard let save = fixture.model.leaveSave() else { return XCTFail("expected a leave save") }
+        fixture.model.suspend()
+
+        var sent = 0
+        let release = AsyncStream.makeStream(of: Void.self)
+        let polls = fixture.polls
+        polls.availabilitySaver = { request in
+            sent += 1
+            for await _ in release.stream { break }
+            // Then the mock's own save, which keeps what it returns for the next read.
+            polls.availabilitySaver = nil
+            defer { polls.availabilitySaver = { _ in sent += 1; throw AvailabilityCommandError.transport } }
+            return try await polls.saveAvailability(request)
+        }
+        let leaving = LeaveSaveCenter().finish(save, using: fixture.polls)
+        while sent == 0 { await Task.yield() }
+
+        let reopened = Task { await fixture.model.load() }
+        for _ in 0..<20 { await Task.yield() }
+        release.continuation.yield()
+        await leaving.value
+        await reopened.value
+
+        XCTAssertEqual(sent, 1, "the reopened screen waits for the running save")
+        XCTAssertNil(AvailabilityEditor.recovery(accountId: account, pollId: fixture.poll.id)?.pending)
+        XCTAssertEqual(fixture.model.unsavedChangeCount, 0)
+        XCTAssertEqual(fixture.model.editor.responses[fixture.options[0].id], .unavailable)
+    }
+
     func testKeepMineSavesTheDraftOverTheLatest() async {
         let fixture = fixture(saved: [.available, .maybe, .unavailable])
         await fixture.model.load()
