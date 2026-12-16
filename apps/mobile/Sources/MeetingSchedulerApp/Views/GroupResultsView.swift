@@ -9,7 +9,7 @@ struct GroupResultsView: View {
 
     @Environment(\.pollService) private var pollService
     @Environment(\.appClock) private var clock
-    @Environment(LeaveSaveCenter.self) private var leaveSaves: LeaveSaveCenter?
+    @Environment(\.leaveSaves) private var leaveSaves
     @State private var results: GroupResults?
     @State private var failed = false
 
@@ -34,7 +34,7 @@ struct GroupResultsView: View {
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
         // A leave save landing after this opened, or its Undo, changes the viewer's answers.
-        .task(id: leaveSaves?.savedCount) { await load() }
+        .task(id: leaveSaves.savedCount) { await load() }
     }
 
     private func load() async {

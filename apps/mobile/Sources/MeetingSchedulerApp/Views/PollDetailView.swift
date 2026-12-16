@@ -47,7 +47,7 @@ private struct PollDetailScreen: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.pollService) private var pollService
-    @Environment(LeaveSaveCenter.self) private var leaveSaves: LeaveSaveCenter?
+    @Environment(\.leaveSaves) private var leaveSaves
 
     init(model: PollDetailModel) {
         _model = State(initialValue: model)
@@ -145,7 +145,7 @@ private struct PollDetailScreen: View {
         // Closing or backgrounding the app saves too, without a toast.
         .onChange(of: scenePhase) { _, phase in
             if phase == .background, let save = model.leaveSave() {
-                leaveSaves?.finish(save, announces: false, using: pollService)
+                leaveSaves.finish(save, announces: false, using: pollService)
             }
         }
         .navigationDestination(isPresented: $showGroupResults) {
@@ -376,7 +376,7 @@ private struct PollDetailScreen: View {
     }
 
     private func answerTop(_ status: AvailabilityStatus) {
-        leaveSaves?.dismissAll()
+        leaveSaves.dismissAll()
         let total = model.timeOptions.count
         guard let save = model.answerTop(status) else {
             if !model.stack.isEmpty {
@@ -419,7 +419,7 @@ private struct PollDetailScreen: View {
     /// Saves unsaved changes as the participant moves away from their answers, with an Undo on the
     /// next screen. Nothing asks.
     private func saveOnLeave() {
-        if let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
+        if let save = model.leaveSave() { leaveSaves.finish(save, using: pollService) }
     }
 
     private func discardChanges() {

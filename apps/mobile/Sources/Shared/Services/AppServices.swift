@@ -1,7 +1,7 @@
 import Foundation
 
 /// The application's composition root: one API transport, one persistence provider, one clock,
-/// and the auth, poll, calendar and purchase services. Auth and polls share the provider so
+/// the auth, poll, calendar and purchase services, and the saves made on leaving a poll. Auth and polls share the provider so
 /// identity changes apply to one context synchronously.
 @MainActor
 public final class AppServices {
@@ -10,6 +10,7 @@ public final class AppServices {
     let calendar: CalendarService
     let purchases: PurchaseService
     let clock: AppClock
+    let leaveSaves = LeaveSaveCenter()
 
     /// Builds the production services. Call this once per launch: it creates the SwiftData
     /// provider, configures the process-wide RevenueCat SDK and starts auth initialization.
@@ -45,12 +46,15 @@ public final class AppServices {
         self.calendar = calendar
         self.purchases = purchases
         self.clock = clock
+        let leaveSaves = leaveSaves
         self.auth = AuthService(
             supabase: supabase, persistence: persistence, preferences: preferences, clock: clock,
             accountChanged: { id in
                 polls.accountDidChange(to: id)
                 calendar.accountDidChange(to: id)
                 purchases.resetAccountState(userId: id?.uuidString)
+                // An Undo for the account that left must not show for the next one.
+                leaveSaves.dismissAll()
             }, refreshCalendar: { await calendar.refreshGoogleCalendarConnection() },
             refreshProviderIdentity: { purchases.retryAccountIdentity() })
     }

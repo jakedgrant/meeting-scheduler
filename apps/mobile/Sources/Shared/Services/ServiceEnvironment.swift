@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Every service a view can read. The fields have no defaults, so adding one stops
-/// `appServices(_:)` and `previewServices(auth:polls:calendar:purchases:clock:)` compiling until
+/// `appServices(_:)` and `previewServices(auth:polls:calendar:purchases:clock:leaveSaves:)` compiling until
 /// both supply it.
 private struct ServiceSet {
     let auth: any AuthServiceProtocol
@@ -9,6 +9,7 @@ private struct ServiceSet {
     let calendar: any CalendarServiceProtocol
     let purchases: any PurchaseServiceProtocol
     let clock: AppClock
+    let leaveSaves: LeaveSaveCenter
 }
 
 private struct ServiceSetKey: EnvironmentKey {
@@ -36,6 +37,8 @@ extension EnvironmentValues {
     public var calendarService: any CalendarServiceProtocol { serviceSet.calendar }
     public var purchaseService: any PurchaseServiceProtocol { serviceSet.purchases }
     public var appClock: AppClock { serviceSet.clock }
+    /// Finishes saves made on leaving a poll and shows their Undo toast over whichever screen is next.
+    public var leaveSaves: LeaveSaveCenter { serviceSet.leaveSaves }
 }
 
 extension View {
@@ -45,7 +48,7 @@ extension View {
             \.boundServices,
             ServiceSet(
                 auth: services.auth, polls: services.polls, calendar: services.calendar,
-                purchases: services.purchases, clock: services.clock))
+                purchases: services.purchases, clock: services.clock, leaveSaves: services.leaveSaves))
     }
 
     /// Binds mocks for a preview. Pass only the services the preview cares about.
@@ -54,10 +57,13 @@ extension View {
         polls: any PollServiceProtocol = MockPollService.empty,
         calendar: any CalendarServiceProtocol = MockCalendarService.disabled,
         purchases: any PurchaseServiceProtocol = MockPurchaseService.free,
-        clock: AppClock = .system
+        clock: AppClock = .system,
+        leaveSaves: LeaveSaveCenter = LeaveSaveCenter()
     ) -> some View {
         environment(
             \.boundServices,
-            ServiceSet(auth: auth, polls: polls, calendar: calendar, purchases: purchases, clock: clock))
+            ServiceSet(
+                auth: auth, polls: polls, calendar: calendar, purchases: purchases, clock: clock,
+                leaveSaves: leaveSaves))
     }
 }
