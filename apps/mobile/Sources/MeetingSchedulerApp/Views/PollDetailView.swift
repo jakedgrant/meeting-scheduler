@@ -38,6 +38,8 @@ private struct PollDetailScreen: View {
     /// Whether the Results tab shows the options past the leading few.
     @State private var showsMoreResults = false
     @State private var showGroupResults = false
+    /// Whether this visit loaded the poll, so returning from Group results doesn't reload it.
+    @State private var hasLoaded = false
     /// "Response updated" shows for a moment after Update saves.
     @State private var showsUpdated = false
     /// Bumped by Update and Discard, which close the open answer row and comment field.
@@ -119,15 +121,31 @@ private struct PollDetailScreen: View {
         .toolbar { toolbarContent }
         // `ContentView`'s `.id` discards this screen and its state when the account changes, so
         // nothing here needs to watch the account.
-        .task { await model.load() }
+        // Once per visit: coming back from Group results keeps the live answers and any save still running.
+        .task {
+            guard !hasLoaded else { return }
+            hasLoaded = true
+            await model.load()
+        }
         .onDisappear {
+            // Group results opens on top of this screen; seeResults already saved.
+            guard !showGroupResults else { return }
             // Leaving with unsaved changes saves them, with an Undo on the next screen; nothing asks.
-            if let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
+            saveOnLeave()
             model.suspend()
+            hasLoaded = false
+        }
+        // "Response updated" shows for a moment; a second Update restarts the moment.
+        .task(id: closedEdits) {
+            guard showsUpdated else { return }
+            try? await Task.sleep(for: .seconds(2.5))
+            showsUpdated = false
         }
         // Closing or backgrounding the app saves too, without a toast.
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background, !model.isInStack { model.updateResponse() }
+            if phase == .background, let save = model.leaveSave() {
+                leaveSaves?.finish(save, announces: false, using: pollService)
+            }
         }
         .navigationDestination(isPresented: $showGroupResults) {
             GroupResultsView(pollId: pollId, viewerParticipantId: model.myParticipant?.id)
@@ -394,9 +412,13 @@ private struct PollDetailScreen: View {
             closedEdits += 1
             showsUpdated = true
             announce(String(localized: "Response updated."))
-            try? await Task.sleep(for: .seconds(2.5))
-            showsUpdated = false
         }
+    }
+
+    /// Saves unsaved changes as the participant moves away from their answers, with an Undo on the
+    /// next screen. Nothing asks.
+    private func saveOnLeave() {
+        if let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
     }
 
     private func discardChanges() {
@@ -560,7 +582,7 @@ private struct PollDetailScreen: View {
     /// Leaving the results also leaves a day change, so the "It's set" card comes back.
     private func selectTab(_ tab: PollTab) {
         // The host leaving their answers with changes saves them, as leaving the screen does.
-        if tab != .answers, let save = model.leaveSave() { leaveSaves?.finish(save, using: pollService) }
+        if tab != .answers { saveOnLeave() }
         chosenTab = tab
         if tab == .answers { isChangingDay = false }
     }
@@ -588,7 +610,10 @@ private struct PollDetailScreen: View {
     @ViewBuilder
     private var answeringSections: some View {
         if editor.saved != nil {
-            FinishedAnswersSections(model: model, closedEdits: closedEdits) { showGroupResults = true }
+            FinishedAnswersSections(model: model, closedEdits: closedEdits) {
+                saveOnLeave()
+                showGroupResults = true
+            }
         } else if editor.isLoading || model.isLoading {
             Section { ProgressView().frame(maxWidth: .infinity) }
         }

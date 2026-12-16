@@ -38,9 +38,11 @@ public struct GroupResults: Sendable {
         }
         answeredLabel = PollResultsText.answeredLabel(detail.participants)
         let host = detail.participants.first { $0.userId == detail.poll.creatorId }?.displayName
-            ?? String(localized: "The host")
+            ?? String(localized: "The host", comment: "Group results footer, when the host's name is unknown")
         let picks = String(localized: "\(host) picks the final day.", comment: "Group results footer; the argument is the host's name")
-        footer = PollResultsText.waitingLine(detail.participants).map { "\($0). \(picks)" } ?? picks
+        footer = PollResultsText.waitingLine(detail.participants).map { waiting in
+            String(localized: "\(waiting). \(picks)", comment: "Group results footer: who is still to answer, then who picks the day")
+        } ?? picks
     }
 
     /// Options with the most yes, then most maybe, then fewest no first, so a blank ranks above a

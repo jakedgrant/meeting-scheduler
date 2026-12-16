@@ -459,7 +459,12 @@ public final class PollDetailModel {
             let previous = editor.saved, let participant = myParticipant, let account = auth.currentUserId,
             let request = editor.saveRequest(pollId: pollId, participantId: participant.id)
         else { return nil }
-        return LeaveSave(request: request, previous: previous, accountId: account)
+        let identity = editor.beginLeaveSave()
+        return LeaveSave(request: request, previous: previous, accountId: account) { [weak self] result in
+            guard let self else { return }
+            editor.finishLeaveSave(result, sent: request, identity: identity)
+            applySavedSnapshot()
+        }
     }
 
     /// The card shown for an option's calendar: hidden with no calendar connected.

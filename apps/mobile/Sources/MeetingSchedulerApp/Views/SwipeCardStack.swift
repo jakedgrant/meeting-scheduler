@@ -96,7 +96,7 @@ struct SwipeCardStack: View {
             .highPriorityGesture(drag, isEnabled: isTop)
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(isTop ? .isSummaryElement : [])
-            .accessibilityHint(isTop ? Text("Choose Available, Maybe or Unavailable from the actions.") : Text(""))
+            .accessibilityHint(isTop ? Text("Choose Available, Maybe or Unavailable from the actions.") : Text(verbatim: ""))
             .accessibilityAction(named: Text("Available")) { answer(.available) }
             .accessibilityAction(named: Text("Maybe")) { answer(.maybe) }
             .accessibilityAction(named: Text("Unavailable")) { answer(.unavailable) }
@@ -304,7 +304,7 @@ extension AvailabilityStatus {
         }
     }
 
-    fileprivate var stampLabel: String { swipeLabel.uppercased() }
+    fileprivate var stampLabel: String { swipeLabel.uppercased(with: .current) }
 
     /// The ink of an answer's stamp, pill text and buttons.
     var stampColor: Color {

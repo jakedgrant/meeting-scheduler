@@ -126,9 +126,16 @@ public final class AvailabilityEditor {
         if let earlier = saved?.participantId ?? pending?.participantId, earlier != participantId { reset() }
         // An ambiguous command must retry its original version and UUID. A read
         // here would discard that envelope after a lost successful reply.
-        if recoveredDraft, pending != nil { recoveredDraft = false; return }
+        // So it is resent, which an idempotent request makes safe, rather than replaced by a read.
+        if recoveredDraft, pending != nil {
+            recoveredDraft = false
+            await save(pollId: pollId, participantId: participantId, guestToken: guestToken, using: service)
+            return
+        }
         let identity = generation
-        let retainKnownDraft = (preservingDraft || recoveredDraft) && saved != nil
+        // A kept draft that matches its own base holds no changes, so newer saved answers win.
+        let recoveredChanges = recoveredDraft && saved.map { !matches($0) } == true
+        let retainKnownDraft = (preservingDraft || recoveredChanges) && saved != nil
         // A kept draft built on an older version may now disagree with answers saved elsewhere.
         let staleBase = recoveredDraft ? saved.flatMap { matches($0) ? nil : $0.version } : nil
         recoveredDraft = false
@@ -226,6 +233,40 @@ public final class AvailabilityEditor {
     }
 
     // MARK: - Saves that outlive the screen
+
+    /// Marks a leave save as this editor's own save while it runs, so the screen can't start
+    /// another. Returns the identity `finishLeaveSave` checks.
+    func beginLeaveSave() -> UInt64 {
+        isSaving = true
+        return generation
+    }
+
+    /// Records how a leave save, or its Undo, ended in a screen that is still open. `sent` is the
+    /// draft as it was sent; an edit made since stays a draft on top of the new version.
+    func finishLeaveSave(_ result: Result<AvailabilitySnapshot, AvailabilityCommandError>, sent: SaveAvailabilityRequest, identity: UInt64) {
+        guard generation == identity else { return }
+        isSaving = false
+        switch result {
+        case .success(let snapshot):
+            saved = snapshot
+            if pending?.requestId == sent.requestId { pending = nil }
+            if answers == sent.responses && trimmedComment == sent.comment { adoptDraft(snapshot) }
+            errorMessage = nil
+        case .failure(let failure):
+            errorMessage = failure.localizedDescription
+            if failure == .conflict { needsConflictReview = true; pending = nil }
+        }
+        retainDraft()
+    }
+
+    /// After an explicit sign-out: drops the account's kept drafts, comments included, so the
+    /// next person on this device can't read them.
+    public static func forgetRecoveries(accountId: UUID) {
+        let prefix = "availability-recovery.\(accountId.uuidString)."
+        for key in recoveryDefaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
+            recoveryDefaults.removeObject(forKey: key)
+        }
+    }
 
     /// Sends a save started as the screen closed, then records the result in the kept draft, so
     /// the next visit opens on it. A failure leaves the kept request to retry with its identity.

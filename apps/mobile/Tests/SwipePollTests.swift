@@ -230,7 +230,7 @@ final class SwipePollTests: XCTestCase {
         }
         await center.undo()?.value
         XCTAssertEqual(center.toast, .undone)
-        XCTAssertEqual(center.undoCount, 1)
+        XCTAssertEqual(center.savedCount, 2, "the leave save, then its Undo")
         XCTAssertEqual(undoRequest?.expectedVersion, 1, "the undo builds on the leave save")
         XCTAssertEqual(undoRequest?.responses.first { $0.timeOptionId == fixture.options[0].id }?.status, .available)
         XCTAssertEqual(
@@ -274,6 +274,50 @@ final class SwipePollTests: XCTestCase {
         await fixture.model.useLatest()?.value
         XCTAssertFalse(fixture.model.editor.needsConflictReview)
         XCTAssertEqual(fixture.model.editor.responses[fixture.options[0].id], .maybe)
+    }
+
+    func testAKeptDraftWithoutChangesGivesWayToNewerSavedAnswers() async {
+        let fixture = fixture(saved: [.available, .maybe, .unavailable])
+        await fixture.model.load()
+        fixture.model.suspend()
+        let other = SaveAvailabilityRequest(
+            pollId: fixture.poll.id,
+            responses: fixture.options.map { AvailabilityAnswer(timeOptionId: $0.id, status: .maybe) },
+            comment: nil, expectedVersion: 0, participantId: fixture.participant.id)
+        _ = try? await fixture.polls.saveAvailability(other)
+
+        await fixture.model.load()
+        XCTAssertFalse(fixture.model.editor.needsConflictReview)
+        XCTAssertEqual(fixture.model.editor.responses[fixture.options[0].id], .maybe)
+        XCTAssertEqual(fixture.model.unsavedChangeCount, 0)
+        XCTAssertNil(fixture.model.leaveSave(), "nothing to send over the newer answers")
+    }
+
+    func testALeaveSaveUpdatesTheScreenStillOpenUnderGroupResults() async {
+        let fixture = fixture(saved: [.available, .maybe, .unavailable])
+        await fixture.model.load()
+        fixture.model.pick(.unavailable, for: fixture.options[0].id)
+        guard let save = fixture.model.leaveSave() else { return XCTFail("expected a leave save") }
+        XCTAssertNil(fixture.model.leaveSave(), "no second save while the first runs")
+        XCTAssertFalse(fixture.model.canUpdateResponse)
+
+        await LeaveSaveCenter().finish(save, using: fixture.polls).value
+        XCTAssertFalse(fixture.model.editor.isSaving)
+        XCTAssertEqual(fixture.model.unsavedChangeCount, 0)
+        XCTAssertEqual(fixture.model.editor.saved?.responses.first { $0.timeOptionId == fixture.options[0].id }?.status, .unavailable)
+    }
+
+    func testSigningOutForgetsOnlyThatAccountsDrafts() async {
+        let fixture = fixture(saved: [.available, .maybe, .unavailable])
+        await fixture.model.load()
+        fixture.model.pick(.unavailable, for: fixture.options[0].id)
+        fixture.model.suspend()
+        defaults.set(Data(), forKey: "availability-recovery.\(UUID().uuidString).\(fixture.poll.id.uuidString)")
+        XCTAssertNotNil(AvailabilityEditor.recovery(accountId: account, pollId: fixture.poll.id))
+
+        AvailabilityEditor.forgetRecoveries(accountId: account)
+        XCTAssertNil(AvailabilityEditor.recovery(accountId: account, pollId: fixture.poll.id))
+        XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("availability-recovery.") }.count, 1)
     }
 
     func testKeepMineSavesTheDraftOverTheLatest() async {

@@ -7,6 +7,19 @@ public struct LeaveSave: Sendable {
     /// What was saved before, for Undo to put back.
     public let previous: AvailabilitySnapshot
     public let accountId: UUID
+    /// Tells the poll screen how the save, or its Undo, ended, for a screen still open under
+    /// Group results or the Results tab.
+    public let onSettled: @MainActor @Sendable (Result<AvailabilitySnapshot, AvailabilityCommandError>) -> Void
+
+    public init(
+        request: SaveAvailabilityRequest, previous: AvailabilitySnapshot, accountId: UUID,
+        onSettled: @escaping @MainActor @Sendable (Result<AvailabilitySnapshot, AvailabilityCommandError>) -> Void = { _ in }
+    ) {
+        self.request = request
+        self.previous = previous
+        self.accountId = accountId
+        self.onSettled = onSettled
+    }
 }
 
 /// Finishes saves the poll screen started as it closed, and shows how they went in a toast on
@@ -33,8 +46,8 @@ public final class LeaveSaveCenter {
     /// Bumped by every toast, so a screen restarts its timer even for a repeated toast.
     public private(set) var toastId = 0
     public private(set) var isUndoing = false
-    /// Bumped when an Undo saves, so screens showing the group's answers fetch them again.
-    public private(set) var undoCount = 0
+    /// Bumped when a leave save or its Undo saves, so screens showing the group's answers fetch them again.
+    public private(set) var savedCount = 0
     private var undoable: Undoable?
 
     private struct Undoable {
@@ -42,6 +55,7 @@ public final class LeaveSaveCenter {
         let current: AvailabilitySnapshot
         let accountId: UUID
         let polls: any PollServiceProtocol
+        let onSettled: @MainActor @Sendable (Result<AvailabilitySnapshot, AvailabilityCommandError>) -> Void
     }
 
     public init() {}
@@ -53,10 +67,15 @@ public final class LeaveSaveCenter {
         Task {
             do {
                 let current = try await AvailabilityEditor.finishSave(save.request, accountId: save.accountId, using: polls)
+                save.onSettled(.success(current))
+                savedCount += 1
                 guard announces else { return }
-                undoable = Undoable(previous: save.previous, current: current, accountId: save.accountId, polls: polls)
+                undoable = Undoable(
+                    previous: save.previous, current: current, accountId: save.accountId, polls: polls,
+                    onSettled: save.onSettled)
                 show(.updated)
             } catch {
+                save.onSettled(.failure((error as? AvailabilityCommandError) ?? .transport))
                 guard announces else { return }
                 undoable = nil
                 show(.failed(pollId: save.request.pollId))
@@ -72,11 +91,12 @@ public final class LeaveSaveCenter {
         return Task {
             defer { isUndoing = false }
             do {
-                _ = try await AvailabilityEditor.undoSave(
+                let restored = try await AvailabilityEditor.undoSave(
                     restoring: undoable.previous, over: undoable.current, accountId: undoable.accountId,
                     using: undoable.polls)
+                undoable.onSettled(.success(restored))
                 self.undoable = nil
-                undoCount += 1
+                savedCount += 1
                 show(.undone)
             } catch {
                 show(.undoFailed)

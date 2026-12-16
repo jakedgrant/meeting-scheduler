@@ -45,8 +45,8 @@ final class AvailabilityEditorTests: XCTestCase {
         recreated.selectAccount(a, pollId: pollId)
         XCTAssertEqual(recreated.comment, "A draft")
         XCTAssertEqual(recreated.responses[optionId], .maybe)
+        // Opening the poll again resends the kept request with its identity instead of reading over it.
         await recreated.load(pollId: pollId, participantId: participantId, using: service)
-        await recreated.save(pollId: pollId, participantId: participantId, using: service)
         XCTAssertEqual(operations.count, 2)
         XCTAssertEqual(operations[0].requestId, operations[1].requestId)
         XCTAssertEqual(operations[0].expectedVersion, operations[1].expectedVersion)

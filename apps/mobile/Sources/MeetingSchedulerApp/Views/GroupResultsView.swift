@@ -33,9 +33,8 @@ struct GroupResultsView: View {
         .navigationBarTitleDisplayMode(.large)
         .toolbarVisibility(.hidden, for: .tabBar)
         #endif
-        .task { await load() }
-        // An Undo on the leave toast changes the viewer's answers, so read them again.
-        .onChange(of: leaveSaves?.undoCount) { Task { await load() } }
+        // A leave save landing after this opened, or its Undo, changes the viewer's answers.
+        .task(id: leaveSaves?.savedCount) { await load() }
     }
 
     private func load() async {
@@ -82,7 +81,7 @@ struct GroupResultsView: View {
         let closes = poll.status == .active ? poll.closesAt.map { closes in
             let date = PollResultsText.dueDateLabel(closes, pollTimeZone: poll.timezone)
             // The screen reads the poll fresh each visit, so the time it opened is enough to tell past due.
-            return closes <= Date() ? String(localized: "closed \(date)") : String(localized: "closes \(date)")
+            return closes <= clock.now ? String(localized: "closed \(date)") : String(localized: "closes \(date)")
         } : nil
         return [poll.title, results.answeredLabel, closes].compactMap { $0 }.joined(separator: " · ")
     }
