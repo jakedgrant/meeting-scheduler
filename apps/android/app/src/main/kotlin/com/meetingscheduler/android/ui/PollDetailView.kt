@@ -105,6 +105,8 @@ fun PollDetailView(
     BackHandler { leave() }
     // Closing or backgrounding the app saves too, without a toast.
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        // Rotating recreates the activity and stops it too, but the participant hasn't left.
+        if (context.findActivity()?.isChangingConfigurations == true) return@LifecycleEventEffect
         model.leaveSave()?.let { leaveSaves.finish(it, announces = false) }
     }
     val seeResults = {
@@ -741,6 +743,12 @@ private fun UnsavedChangesBar(count: Int, showsUpdated: Boolean, enabled: Boolea
             }
         }
     }
+}
+
+private tailrec fun Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
 }
 
 /** Opens the system share sheet with the poll's link and code. */

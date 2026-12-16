@@ -762,12 +762,19 @@ class PollDetailModel(
             previous = previous,
             send = { request -> polls.saveAvailability(pollId, request) },
             isCurrent = ::isCurrentAccount,
-            onSettled = { saved ->
+            onSettled = { result ->
                 isSaving = false
-                if (saved != null && isCurrentAccount()) {
-                    // Coming back while it ran (as from Group results) may have changed answers again.
-                    applySavedAvailability(saved, keepLocal = localResponses != draft.responses || localComment != sentComment)
-                    rememberDraft()
+                if (isCurrentAccount()) {
+                    val saved = result.getOrNull()
+                    val failure = result.exceptionOrNull()
+                    if (saved != null) {
+                        // Coming back while it ran (as from Group results) may have changed answers again.
+                        applySavedAvailability(saved, keepLocal = localResponses != draft.responses || localComment != sentComment)
+                        rememberDraft()
+                    } else if (failure is AvailabilityVersionConflict) {
+                        saveError = failure.message
+                        hasVersionConflict = true
+                    }
                 }
             },
         )

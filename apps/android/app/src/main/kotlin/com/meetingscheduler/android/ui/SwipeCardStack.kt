@@ -57,6 +57,8 @@ import com.meetingscheduler.android.models.SwipePoll
 import com.meetingscheduler.android.ui.theme.MeetfulRadius
 import com.meetingscheduler.android.ui.theme.MeetfulTheme
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 
 /**
@@ -89,6 +91,7 @@ fun SwipeCardStack(
         if (flying != null || cards.isEmpty()) return
         flying = status
         scope.launch {
+          try {
             if (reduceMotion) {
                 fade.animateTo(0f, tween(150, easing = EaseOut))
             } else {
@@ -104,8 +107,11 @@ fun SwipeCardStack(
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) view.performHapticFeedback(HapticFeedbackConstants.CONFIRM)
             // The next card takes the top without animating in.
             onAnswer(status)
-            dx.snapTo(0f); dy.snapTo(0f); fade.snapTo(1f)
+          } finally {
+            // Even if the fly-off was interrupted, the stack takes input again.
+            withContext(NonCancellable) { dx.snapTo(0f); dy.snapTo(0f); fade.snapTo(1f) }
             flying = null
+          }
         }
     }
 
@@ -154,6 +160,8 @@ fun SwipeCardStack(
                                             },
                                             onDragEnd = {
                                                 pastThreshold = false
+                                                // A touch released mid fly-off must not stop it.
+                                                if (flying != null) return@detectDragGestures
                                                 val status = SwipePoll.answer(dx.value.toDp().value, dy.value.toDp().value)
                                                 if (status != null) fly(status) else scope.launch {
                                                     val back = if (reduceMotion) tween<Float>(150)
@@ -164,6 +172,7 @@ fun SwipeCardStack(
                                             },
                                             onDragCancel = {
                                                 pastThreshold = false
+                                                if (flying != null) return@detectDragGestures
                                                 scope.launch { dx.snapTo(0f); dy.snapTo(0f) }
                                             },
                                         )

@@ -52,8 +52,8 @@ fun GroupResultsView(
     var results by remember { mutableStateOf<GroupResults?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    // An Undo on the leave toast changes the viewer's answers, so read them again.
-    LaunchedEffect(attempt, leaveSaves.undoCount) {
+    // A leave save landing after this opened, or its Undo, changes the viewer's answers.
+    LaunchedEffect(attempt, leaveSaves.savedCount) {
         try {
             val detail = polls.refreshPollDetail(pollId)
             val viewer = detail.participants.firstOrNull { it.userId == polls.creationAccountId }?.id

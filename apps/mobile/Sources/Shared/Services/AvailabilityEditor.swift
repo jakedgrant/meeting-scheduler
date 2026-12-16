@@ -259,15 +259,6 @@ public final class AvailabilityEditor {
         retainDraft()
     }
 
-    /// After an explicit sign-out: drops the account's kept drafts, comments included, so the
-    /// next person on this device can't read them.
-    public static func forgetRecoveries(accountId: UUID) {
-        let prefix = "availability-recovery.\(accountId.uuidString)."
-        for key in recoveryDefaults.dictionaryRepresentation().keys where key.hasPrefix(prefix) {
-            recoveryDefaults.removeObject(forKey: key)
-        }
-    }
-
     /// Sends a save started as the screen closed, then records the result in the kept draft, so
     /// the next visit opens on it. A failure leaves the kept request to retry with its identity.
     public static func finishSave(

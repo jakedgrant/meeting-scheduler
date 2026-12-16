@@ -307,19 +307,6 @@ final class SwipePollTests: XCTestCase {
         XCTAssertEqual(fixture.model.editor.saved?.responses.first { $0.timeOptionId == fixture.options[0].id }?.status, .unavailable)
     }
 
-    func testSigningOutForgetsOnlyThatAccountsDrafts() async {
-        let fixture = fixture(saved: [.available, .maybe, .unavailable])
-        await fixture.model.load()
-        fixture.model.pick(.unavailable, for: fixture.options[0].id)
-        fixture.model.suspend()
-        defaults.set(Data(), forKey: "availability-recovery.\(UUID().uuidString).\(fixture.poll.id.uuidString)")
-        XCTAssertNotNil(AvailabilityEditor.recovery(accountId: account, pollId: fixture.poll.id))
-
-        AvailabilityEditor.forgetRecoveries(accountId: account)
-        XCTAssertNil(AvailabilityEditor.recovery(accountId: account, pollId: fixture.poll.id))
-        XCTAssertEqual(defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix("availability-recovery.") }.count, 1)
-    }
-
     func testKeepMineSavesTheDraftOverTheLatest() async {
         let fixture = fixture(saved: [.available, .maybe, .unavailable])
         await fixture.model.load()

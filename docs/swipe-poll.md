@@ -8,7 +8,7 @@ Each card is one time option. Dragging it past 90 points records an answer when 
 
 Nothing is sent while cards remain. The last answer saves the whole response with one `save_availability` call, then the finished screen replaces the stack. **Undo** in the header takes back the last answer on this visit and puts its card back on top.
 
-Leaving mid-stack keeps the answers and the order of the remaining cards on the device, keyed by poll and account, and sends nothing. The next visit on that device resumes where the participant left off.
+Leaving mid-stack keeps the answers and the order of the remaining cards on the device, keyed by poll and account, and sends nothing. The next visit on that device resumes where the participant left off. On iOS and Android the kept draft also survives signing out, like the retry it may hold. On web, where a browser is more often shared, signing out removes that account's kept drafts.
 
 Calendar conflicts are information on the cards, never answers. See [calendar coverage](calendar-coverage.md#results).
 

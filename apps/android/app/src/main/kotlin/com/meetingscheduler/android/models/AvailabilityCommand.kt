@@ -79,6 +79,16 @@ class AvailabilitySaveSession(
         saveRecovery()
     }
 
+    /**
+     * After a save was refused because the answers changed elsewhere: its request can never
+     * succeed, so it goes, and the draft waits for the participant to choose on the next visit.
+     */
+    fun dropRefusedSave() {
+        if (pending == null) return
+        pending = null
+        saveRecovery()
+    }
+
     /** After leaving the poll: its answers are gone, so the saved state and retry go too. */
     fun discard() {
         snapshot = null

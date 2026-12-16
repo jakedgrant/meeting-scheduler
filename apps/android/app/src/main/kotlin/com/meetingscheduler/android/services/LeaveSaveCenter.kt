@@ -8,6 +8,7 @@ import com.meetingscheduler.android.models.AvailabilityDraft
 import com.meetingscheduler.android.models.AvailabilitySaveRequest
 import com.meetingscheduler.android.models.AvailabilitySaveSession
 import com.meetingscheduler.android.models.AvailabilitySnapshot
+import com.meetingscheduler.android.models.AvailabilityVersionConflict
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -27,9 +28,9 @@ class LeaveSave(
     val isCurrent: () -> Boolean,
     /**
      * Tells the poll screen's model how the save, or its Undo, ended: the version now saved, or
-     * null when it failed. The model may still be on the back stack, as under Group results.
+     * the failure. The model may still be on the back stack, as under Group results.
      */
-    val onSettled: (AvailabilitySnapshot?) -> Unit = {},
+    val onSettled: (Result<AvailabilitySnapshot>) -> Unit = {},
 )
 
 /**
@@ -60,28 +61,32 @@ class LeaveSaveCenter(private val scope: CoroutineScope) {
         private set
     var isUndoing by mutableStateOf(false)
         private set
-    /** Bumped when an Undo saves, so screens showing the group's answers fetch them again. */
-    var undoCount by mutableIntStateOf(0)
+    /** Bumped when a leave save or its Undo saves, so screens showing the group's answers fetch them again. */
+    var savedCount by mutableIntStateOf(0)
         private set
     private var undoable: LeaveSave? = null
 
     /** Sends the save. With [announces] false, as when the app goes to the background, it saves without a toast. */
     fun finish(save: LeaveSave, announces: Boolean = true): Job = scope.launch {
         // The account that left signed out first: its retry waits on the device for its next visit.
-        if (!save.isCurrent()) return@launch save.onSettled(null)
+        if (!save.isCurrent()) return@launch save.onSettled(Result.failure(CancellationException("Account changed")))
         try {
             val saved = save.session.save(save.draft, save.isCurrent, save.send)
             // Before onSettled, which keeps any edit made meanwhile as the new draft.
             save.session.keepDraft(null, null)
-            save.onSettled(saved)
+            save.onSettled(Result.success(saved))
+            savedCount += 1
             if (announces && save.isCurrent()) {
                 undoable = save
                 show(Toast.Updated)
             }
         } catch (error: CancellationException) {
+            // The account changed after sending; the screen must not stay "saving".
+            save.onSettled(Result.failure(error))
             throw error
         } catch (error: Exception) {
-            save.onSettled(null)
+            if (error is AvailabilityVersionConflict) save.session.dropRefusedSave()
+            save.onSettled(Result.failure(error))
             if (announces && save.isCurrent()) {
                 undoable = null
                 show(Toast.Failed)
@@ -104,9 +109,9 @@ class LeaveSaveCenter(private val scope: CoroutineScope) {
             try {
                 val restored = save.session.save(previous, save.isCurrent, save.send)
                 save.session.keepDraft(null, null)
-                save.onSettled(restored)
+                save.onSettled(Result.success(restored))
                 undoable = null
-                undoCount += 1
+                savedCount += 1
                 show(Toast.Undone)
             } catch (error: CancellationException) {
                 throw error

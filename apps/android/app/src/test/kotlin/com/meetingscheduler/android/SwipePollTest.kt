@@ -270,7 +270,7 @@ class SwipePollTest {
         center.undo()?.join()
         assertEquals(AvailabilityStatus.AVAILABLE, model.localResponses["a"])
         assertEquals(LeaveSaveCenter.Toast.Undone, center.toast)
-        assertEquals(1, center.undoCount)
+        assertEquals(2, center.savedCount)
         assertEquals(AvailabilityStatus.AVAILABLE, polls.snapshot.responses.first { it.timeOptionId == "a" }.status)
         assertEquals("Hi", polls.snapshot.comment)
         assertEquals(2, polls.sent.size)
@@ -319,6 +319,30 @@ class SwipePollTest {
         center.finish(checkNotNull(model.leaveSave())).join()
         assertEquals(LeaveSaveCenter.Toast.Failed, center.toast)
         assertEquals(AvailabilityStatus.MAYBE, polls.stored?.pending?.draft?.responses?.get("c"))
+    }
+
+    @Test fun aLeaveSaveRefusedForAChangeElsewhereAsksWhichToKeep() = runBlocking<Unit> {
+        val polls = FakePolls(detail, saved(4, "a" to AvailabilityStatus.AVAILABLE, "b" to AvailabilityStatus.MAYBE, "c" to AvailabilityStatus.UNAVAILABLE))
+        val model = loaded(polls)
+        model.pick(AvailabilityStatus.UNAVAILABLE, "a")
+        polls.snapshot = saved(5, "a" to AvailabilityStatus.MAYBE, "b" to AvailabilityStatus.MAYBE, "c" to AvailabilityStatus.MAYBE)
+        LeaveSaveCenter(this).finish(checkNotNull(model.leaveSave())).join()
+        // A screen still open shows the choice at once.
+        assertTrue(model.hasVersionConflict)
+        assertFalse(model.isSaving)
+        // A screen opened later asks too, instead of resending the refused request.
+        assertNull(polls.stored?.pending)
+        val next = loaded(polls)
+        assertTrue(next.hasVersionConflict)
+        assertEquals(AvailabilityStatus.UNAVAILABLE, next.localResponses["a"])
+    }
+
+    @Test fun aScreenReopenedDuringALeaveSaveSharesItsSession() = runBlocking<Unit> {
+        val disk = mutableMapOf<String, String>()
+        val store = com.meetingscheduler.android.services.AvailabilityRecoveryStore({ disk[it] }, { key, value -> disk[key] = value })
+        assertSame(store.open("account", "poll"), store.open("account", "poll"))
+        store.clear("account", "poll")
+        assertNull(store.open("account", "poll").snapshot)
     }
 
     @Test fun anotherAccountCannotUndoTheLeaveSave() = runBlocking<Unit> {

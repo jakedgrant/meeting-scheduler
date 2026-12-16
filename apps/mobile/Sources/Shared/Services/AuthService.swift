@@ -493,8 +493,6 @@ public final class AuthService: NSObject, AuthServiceProtocol {
 
     public func signOut() async throws {
         let originalSession = currentSession
-        // Kept answer drafts hold comments; the next person on this device shouldn't find them.
-        if let accountId = currentUserId { AvailabilityEditor.forgetRecoveries(accountId: accountId) }
         dependencies.callbackIntents?.clear()
         authBrowser.cancel()
         callbackAttemptId = nil
