@@ -10,9 +10,11 @@ struct ConflictWindowPicker: View {
     @State private var saveFailed = false
 
     private var selection: Binding<ConflictWindow> {
+        // A closure, not the `save` method itself: Swift 6.3 crashes building the thunk for a
+        // method reference here.
         Binding(
             get: { saving ?? authService.profile?.conflictWindow ?? .none },
-            set: save)
+            set: { save($0) })
     }
 
     var body: some View {
