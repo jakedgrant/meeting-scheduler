@@ -153,7 +153,7 @@ class PollDetailModelTest {
         assertFalse(model.canRespond)
     }
 
-    @Test fun loadPublishesTheDetailAndSuggestsUnavailableOnlyForUnansweredBusyOptions() = runBlocking<Unit> {
+    @Test fun loadPublishesTheDetailAndBusyOptionsNeverAnswerForTheParticipant() = runBlocking<Unit> {
         val polls = FakePolls({ detail }).apply { availability = { savedSnapshot } }
         val calendar = FakeCalendar(CalendarCheck(busy = setOf("first", "second"), checkedSources = listOf(CalendarSource.GOOGLE_CALENDAR)))
         val model = PollDetailModel("poll", polls, calendar, clock)
@@ -163,8 +163,8 @@ class PollDetailModelTest {
         assertEquals(member, model.myParticipant?.copy(comment = null))
         assertTrue(model.availabilityLoaded)
         assertEquals("Saved", model.localComment)
-        // The saved answer stays; only the unanswered busy option becomes a suggestion.
-        assertEquals(mapOf("first" to AvailabilityStatus.MAYBE, "second" to AvailabilityStatus.UNAVAILABLE), model.localResponses)
+        // Conflicts are information on the cards; the busy unanswered option stays unanswered.
+        assertEquals(mapOf("first" to AvailabilityStatus.MAYBE), model.localResponses)
         assertEquals(listOf("second", "first"), model.rankedTimeOptions.map { it.id })
         assertFalse(model.isCreator)
     }

@@ -22,6 +22,11 @@ data class CalendarCheck(
     val events: Map<String, List<CalendarConflict>> = emptyMap(),
     /** The conflict window the sources were checked with. */
     val window: ConflictWindow = ConflictWindow.NONE,
+    /**
+     * The Google Calendar busy intervals behind each busy option, earliest first. Empty when the
+     * backend predates them; Google reports when the calendar is busy, never what the event is.
+     */
+    val googleBusy: Map<String, List<BusyInterval>> = emptyMap(),
 ) {
     companion object {
         val NONE = CalendarCheck()
@@ -43,6 +48,9 @@ data class CalendarCheck(
         }
     }
 }
+
+/** A stretch of time a calendar reports as busy. */
+data class BusyInterval(val start: Instant, val end: Instant)
 
 /** A device calendar event that makes a poll option busy. */
 data class CalendarConflict(

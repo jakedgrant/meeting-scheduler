@@ -27,6 +27,18 @@ import com.meetingscheduler.android.services.CalendarSource
 import com.meetingscheduler.android.services.PollService
 import com.meetingscheduler.android.ui.theme.MeetfulTheme
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import com.meetingscheduler.android.services.LeaveSaveCenter
 import kotlinx.datetime.toJavaLocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -42,7 +54,9 @@ fun PollDetailView(
     pollService: PollService,
     calendarService: CalendarService,
     clock: Clock,
+    leaveSaves: LeaveSaveCenter,
     onNavigateToResponses: (String) -> Unit,
+    onNavigateToGroupResults: () -> Unit,
     onNavigateBack: () -> Unit
 ) {
     // The holder is kept by the navigation entry's store, so the model and its work outlast the Activity.
@@ -76,22 +90,90 @@ fun PollDetailView(
     var showsMoreResults by rememberSaveable(model) { mutableStateOf(false) }
 
     val context = LocalContext.current
+    val view = LocalView.current
     val clipboardManager = LocalClipboardManager.current
     val poll = model.poll
-    val acceptsAnswers = model.myParticipant != null && model.acceptsResponses
-    val tab = chosenTab ?: if (acceptsAnswers) PollTab.ANSWERS else PollTab.RESULTS
+    // Only the host switches tabs; anyone else answering gets the stack, then their answers.
+    val tab = if (!model.showsTabs) PollTab.ANSWERS else chosenTab ?: if (model.isAnswering) PollTab.ANSWERS else PollTab.RESULTS
+    val answering = tab == PollTab.ANSWERS && model.isAnswering
     val finalEvent = model.finalEvent
+    // "Response updated" shows for a moment after Update saves.
+    var showsUpdated by remember(model) { mutableStateOf(false) }
+    // Bumped by Update and Discard, which close the open answer row and comment field.
+    var closedEdits by remember(model) { mutableIntStateOf(0) }
+    val announce: (String) -> Unit = { view.announceForAccessibility(it) }
+
+    // Leaving with unsaved changes saves them, with an Undo on the next screen; nothing asks.
+    fun saveOnLeave() { model.leaveSave()?.let { leaveSaves.finish(it) } }
+    val leave = { saveOnLeave(); onNavigateBack() }
+    BackHandler { leave() }
+    // Closing or backgrounding the app saves too, without a toast.
+    LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
+        model.leaveSave()?.let { leaveSaves.finish(it, announces = false) }
+    }
+    val seeResults = {
+        saveOnLeave()
+        holder.coverWithChild()
+        onNavigateToGroupResults()
+    }
+    fun answerTop(status: AvailabilityStatus) {
+        leaveSaves.dismissAll()
+        val total = model.timeOptions.size
+        if (model.answerTop(status)) {
+            holder.launch {
+                save()
+                announce(if (hasSavedResponse) "All $total answered. Your availability is saved." else "Couldn't save. Try again.")
+            }
+        } else {
+            val next = model.stack.firstOrNull()?.let { id -> model.timeOptions.indexOfFirst { it.id == id } }
+                ?.let { index -> SwipeCard.of(model.timeOptions[index], index + 1, poll?.timezone ?: "UTC").spokenName }
+            announce("${SwipePoll.label(status)}. Next: ${next.orEmpty()}. ${model.answeredCount} of $total answered.")
+        }
+    }
+    fun spokenName(id: String?): String {
+        val index = model.timeOptions.indexOfFirst { it.id == id }
+        return if (index < 0) "" else SwipeCard.of(model.timeOptions[index], index + 1, poll?.timezone ?: "UTC").spokenName
+    }
+    fun updateResponse() {
+        if (!model.canUpdateResponse) return
+        holder.launch {
+            save()
+            if (saveError == null) {
+                closedEdits += 1
+                showsUpdated = true
+                announce("Response updated.")
+                kotlinx.coroutines.delay(2_500)
+                showsUpdated = false
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {},
                 navigationIcon = {
-                    IconButton(onClick = onNavigateBack) {
-                        Icon(Icons.Default.ArrowBack, "Back")
+                    IconButton(onClick = leave) {
+                        Icon(Icons.Default.ArrowBack, "Your polls")
                     }
                 },
                 actions = {
+                    if (answering && model.isInStack) {
+                        TextButton(
+                            onClick = { model.undoLastAnswer()?.let { announce("Undid ${spokenName(it)}. Answer it again.") } },
+                            enabled = model.canUndoAnswer,
+                            modifier = Modifier.alpha(if (model.canUndoAnswer) 1f else 0.4f)
+                                .semantics { contentDescription = "Undo last answer" },
+                        ) { Text("Undo") }
+                    } else if (answering && model.unsavedChangeCount > 0) {
+                        Button(
+                            onClick = ::updateResponse,
+                            enabled = model.canUpdateResponse,
+                            modifier = Modifier.semantics {
+                                contentDescription = "Update response, ${SwipePoll.unsavedLabel(model.unsavedChangeCount)}"
+                            },
+                        ) { if (model.isSaving) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp) else Text("Update") }
+                    }
                     IconButton(enabled = !model.isLoading && !model.isMutatingPoll, onClick = {
                         holder.launch { load(forceRefresh = true) }
                     }) { Icon(Icons.Default.Refresh, "Refresh poll") }
@@ -110,12 +192,16 @@ fun PollDetailView(
             )
         },
         bottomBar = {
-            if (tab == PollTab.ANSWERS && acceptsAnswers) {
-                SaveAnswersBar(
-                    unanswered = model.timeOptions.count { model.localResponses[it.id] == null },
-                    enabled = model.canSave,
-                    isSaving = model.isSaving,
-                    onSave = { holder.launch { save() } },
+            if (answering && !model.isInStack && (model.unsavedChangeCount > 0 || showsUpdated)) {
+                UnsavedChangesBar(
+                    count = model.unsavedChangeCount,
+                    showsUpdated = showsUpdated && model.unsavedChangeCount == 0,
+                    enabled = !model.isSaving,
+                    onDiscard = {
+                        model.discardChanges()
+                        closedEdits += 1
+                        announce("Changes discarded.")
+                    },
                 )
             }
         }
@@ -140,6 +226,41 @@ fun PollDetailView(
                     Text(model.detailError ?: "Poll not found")
                     TextButton(onClick = { holder.launch { load() } }) { Text("Retry") }
                 }
+            }
+        } else if (answering && model.isInStack) {
+            // Not a lazy list: the cards take vertical drags, which a list would scroll with.
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+            ) {
+                PollHeader(model, poll)
+                if (model.showsTabs) {
+                    PollTabs(tab) { entry -> chosenTab = entry; if (entry == PollTab.RESULTS) saveOnLeave() }
+                }
+                Text(
+                    "${model.answeredCount} of ${model.timeOptions.size} answered",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MeetfulTheme.colors.muted,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                )
+                SwipeCardStack(
+                    cards = model.stack.take(3).mapNotNull { id ->
+                        val index = model.timeOptions.indexOfFirst { it.id == id }
+                        if (index < 0) null
+                        else SwipeCard.of(model.timeOptions[index], index + 1, poll.timezone) to model.cardCalendar(id)
+                    },
+                    total = model.timeOptions.size,
+                    onAnswer = ::answerTop,
+                    onSkip = {
+                        if (model.skipTop()) announce("Skipped. Next: ${spokenName(model.stack.firstOrNull())}.")
+                        else announce("Last option")
+                    },
+                )
             }
         } else {
             LazyColumn(
@@ -224,23 +345,62 @@ fun PollDetailView(
                     }
                 }
 
-                item {
-                    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                        PollTab.entries.forEachIndexed { index, entry ->
-                            SegmentedButton(
-                                selected = tab == entry,
-                                onClick = {
-                                    chosenTab = entry
-                                    // Leaving the results also leaves a day change, so the "It's set" card comes back.
-                                    if (entry == PollTab.ANSWERS) isChangingDay = false
-                                },
-                                shape = SegmentedButtonDefaults.itemShape(index, PollTab.entries.size),
-                            ) { Text(entry.label) }
+                if (model.showsTabs) {
+                    item {
+                        PollTabs(tab) { entry ->
+                            // The host leaving their answers with changes saves them, as leaving the screen does.
+                            if (entry == PollTab.RESULTS) saveOnLeave()
+                            chosenTab = entry
+                            // Leaving the results also leaves a day change, so the "It's set" card comes back.
+                            if (entry == PollTab.ANSWERS) isChangingDay = false
                         }
                     }
                 }
 
-                if (tab == PollTab.ANSWERS) {
+                if (answering) {
+                    if (model.hasVersionConflict) {
+                        item {
+                            Card(colors = CardDefaults.cardColors(containerColor = MeetfulTheme.colors.warnBg)) {
+                                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text("Your answers changed on another device", fontWeight = FontWeight.SemiBold,
+                                        color = MeetfulTheme.colors.ink)
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(onClick = { holder.launch { keepMine() } }, enabled = !model.isSaving) { Text("Keep mine") }
+                                        OutlinedButton(onClick = { holder.launch { useLatest() } }, enabled = !model.isSaving) { Text("Use the latest") }
+                                    }
+                                }
+                            }
+                        }
+                    } else if (model.saveError != null && model.hasSavedResponse) {
+                        item { Text("Couldn't save. Try again", color = MaterialTheme.colorScheme.error) }
+                    }
+                    if (!model.availabilityLoaded) {
+                        item {
+                            if (model.saveError != null) {
+                                TextButton(onClick = { holder.launch { loadSavedAvailability() } }) {
+                                    Text("Retry loading saved responses")
+                                }
+                            } else {
+                                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+                            }
+                        }
+                    } else {
+                        item {
+                            FinishedAnswers(
+                                model = model,
+                                closedEdits = closedEdits,
+                                onRetry = {
+                                    holder.launch {
+                                        save()
+                                        if (hasSavedResponse) announce("All ${timeOptions.size} answered. Your availability is saved.")
+                                    }
+                                },
+                                onShowResults = seeResults,
+                                onAnnounce = announce,
+                            )
+                        }
+                    }
+                } else if (tab == PollTab.ANSWERS) {
                     item {
                         TimeOptionsCard(model.timeOptions) { option ->
                             TimeOptionRow(
@@ -263,17 +423,6 @@ fun PollDetailView(
                                     onNavigateToResponses(option.id)
                                 },
                                 onShowConflicts = { conflictOption = option }
-                            )
-                        }
-                    }
-
-                    if (acceptsAnswers) {
-                        item {
-                            CommentField(
-                                value = model.localComment,
-                                enabled = !model.isSaving && model.availabilityLoaded,
-                                error = model.commentError,
-                                onValueChange = model::updateComment,
                             )
                         }
                     }
@@ -543,85 +692,55 @@ private fun metaLine(model: PollDetailModel, poll: Poll): String {
     val host = model.participants.firstOrNull { it.userId == poll.creatorId }
     val closes = poll.closesAt?.takeIf { poll.status == PollStatus.ACTIVE }?.let { closesAt ->
         // A due date's deadline is the start of the next day, so name the day its last moment falls on.
-        val date = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
-            .format(PollDates.dueDate(closesAt, PollDates.zoneOrUtc(poll.timezone)).toJavaLocalDate())
+        val date = PollDates.dueDateLabel(closesAt, poll.timezone)
         if (model.deadlineStatus(closesAt) == DeadlineStatus.PAST_DUE) "closed $date" else "closes $date"
     }
+    // Someone answering sees who asks and by when; the group's count waits on the results.
+    val answeringGuest = model.isAnswering && !model.isCreator
     return listOfNotNull(
-        if (model.isCreator) "You host" else host?.let { "Hosted by ${it.displayName}" },
+        if (model.isCreator) "You host" else host?.let { if (answeringGuest) it.displayName else "Hosted by ${it.displayName}" },
         poll.location?.takeIf { it.isNotBlank() },
-        PollResultsText.answeredLabel(model.participants).takeIf { model.participants.isNotEmpty() },
-        closes,
+        PollResultsText.answeredLabel(model.participants).takeIf { model.participants.isNotEmpty() && !answeringGuest },
+        if (answeringGuest) closes?.replaceFirst("closes ", "answer by ") else closes,
     ).joinToString(" · ")
 }
 
-/** "Note for the group (optional)", with its length against the limit. */
+/** The poll's two views for the host: their own answers, and everyone's results. */
 @Composable
-private fun CommentField(value: String, enabled: Boolean, error: String, onValueChange: (String) -> Unit) {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                "Note for the group (optional)",
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                "${value.length}/${PollDetailModel.MAX_COMMENT_LENGTH}",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-        OutlinedTextField(
-            value = value,
-            enabled = enabled,
-            onValueChange = onValueChange,
-            placeholder = { Text("I can bring snacks") },
-            modifier = Modifier.fillMaxWidth(),
-            minLines = 2,
-            maxLines = 4,
-            isError = error.isNotEmpty()
-        )
-        if (error.isNotEmpty()) {
-            Text(error, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+private fun PollTabs(tab: PollTab, onSelect: (PollTab) -> Unit) {
+    SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+        PollTab.entries.forEachIndexed { index, entry ->
+            SegmentedButton(
+                selected = tab == entry,
+                onClick = { onSelect(entry) },
+                shape = SegmentedButtonDefaults.itemShape(index, PollTab.entries.size),
+            ) { Text(entry.label) }
         }
     }
 }
 
-/** Pinned under the answers: how many dates are left and the save button. */
+/** Pinned under changed answers: how many changes wait for Update, and Discard. */
 @Composable
-private fun SaveAnswersBar(unanswered: Int, enabled: Boolean, isSaving: Boolean, onSave: () -> Unit) {
-    Surface(color = MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
+private fun UnsavedChangesBar(count: Int, showsUpdated: Boolean, enabled: Boolean, onDiscard: () -> Unit) {
+    val colors = MeetfulTheme.colors
+    Surface(color = if (showsUpdated) colors.pineTint else MaterialTheme.colorScheme.surfaceContainer, shadowElevation = 6.dp) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite },
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text(
-                when (unanswered) {
-                    0 -> "All dates answered"
-                    1 -> "1 date left to answer"
-                    else -> "$unanswered dates left to answer"
-                },
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.weight(1f)
-            )
-            Button(onClick = onSave, enabled = enabled) {
-                if (isSaving) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary
-                    )
-                } else {
-                    Text("Save answers")
+            if (showsUpdated) {
+                Icon(Icons.Default.Check, null, tint = colors.pine, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Response updated", color = colors.pine, fontWeight = FontWeight.SemiBold)
+            } else {
+                Text(SwipePoll.unsavedLabel(count), style = MaterialTheme.typography.bodyMedium, color = colors.muted,
+                    modifier = Modifier.weight(1f))
+                TextButton(onClick = onDiscard, enabled = enabled, modifier = Modifier.heightIn(min = 48.dp)) {
+                    Text("Discard changes")
                 }
             }
         }

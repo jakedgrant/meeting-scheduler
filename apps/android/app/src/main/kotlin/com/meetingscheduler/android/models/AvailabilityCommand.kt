@@ -41,9 +41,18 @@ data class AvailabilitySaveRequest(
     val expectedVersion: Long,
 )
 
-/** Retains one logical save across transport failures. Only server results become saved state. */
+/**
+ * Retains one logical save across transport failures, plus the unsaved draft and the order of the
+ * cards still to answer, so leaving the screen or closing the app loses nothing. Only server
+ * results become saved state.
+ */
 @Serializable
-data class AvailabilityRecovery(val snapshot: AvailabilitySnapshot?, val pending: AvailabilitySaveRequest?)
+data class AvailabilityRecovery(
+    val snapshot: AvailabilitySnapshot?,
+    val pending: AvailabilitySaveRequest?,
+    val draft: AvailabilityDraft? = null,
+    val stackOrder: List<String>? = null,
+)
 
 class AvailabilitySaveSession(
     initial: AvailabilityRecovery? = null,
@@ -54,12 +63,28 @@ class AvailabilitySaveSession(
         private set
     private var pending: AvailabilitySaveRequest? = initial?.pending
     val pendingDraft get() = pending?.draft
-    private fun saveRecovery() = persist(AvailabilityRecovery(snapshot, pending))
+    /** The draft kept from an earlier visit, as the participant left it. */
+    var draft: AvailabilityDraft? = initial?.draft
+        private set
+    /** The order of the cards still to answer, as an unfinished visit left them. */
+    var stackOrder: List<String>? = initial?.stackOrder
+        private set
+    private fun saveRecovery() = persist(AvailabilityRecovery(snapshot, pending, draft, stackOrder))
+
+    /** Keeps the draft and stack order on the device. Nothing is sent. */
+    fun keepDraft(draft: AvailabilityDraft?, stackOrder: List<String>?) {
+        if (draft == this.draft && stackOrder == this.stackOrder) return
+        this.draft = draft
+        this.stackOrder = stackOrder
+        saveRecovery()
+    }
 
     /** After leaving the poll: its answers are gone, so the saved state and retry go too. */
     fun discard() {
         snapshot = null
         pending = null
+        draft = null
+        stackOrder = null
         saveRecovery()
     }
 
@@ -102,4 +127,4 @@ class AvailabilitySaveSession(
     }
 }
 
-class AvailabilityVersionConflict : Exception("Your availability changed on another device. Review the latest saved version before retrying.")
+class AvailabilityVersionConflict : Exception("Your answers changed on another device. Your changes are kept on this device.")

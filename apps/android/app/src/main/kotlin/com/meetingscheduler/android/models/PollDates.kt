@@ -9,6 +9,7 @@ import kotlinx.datetime.atStartOfDayIn
 import kotlinx.datetime.atTime
 import kotlinx.datetime.plus
 import kotlinx.datetime.toInstant
+import kotlinx.datetime.toJavaLocalDate
 import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Duration.Companion.seconds
 
@@ -51,6 +52,11 @@ object PollDates {
     /** The calendar date of an all-day option in its poll's zone (legacy 23:59 ends included). */
     fun allDayDate(start: Instant, pollTimeZone: String): LocalDate =
         start.toLocalDateTime(zoneOrUtc(pollTimeZone)).date
+
+    /** "Fri, Jan 9": the last day a deadline accepts answers, in the poll's zone. */
+    fun dueDateLabel(deadline: Instant, pollTimeZone: String, locale: java.util.Locale = java.util.Locale.getDefault()): String =
+        java.time.format.DateTimeFormatter.ofPattern("EEE, MMM d", locale)
+            .format(dueDate(deadline, zoneOrUtc(pollTimeZone)).toJavaLocalDate())
 
     fun zoneOrUtc(id: String): TimeZone = runCatching { TimeZone.of(id) }.getOrDefault(TimeZone.UTC)
 

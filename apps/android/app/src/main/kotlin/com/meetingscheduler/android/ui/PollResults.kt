@@ -128,7 +128,7 @@ fun PollResultRow(
 
 /** The first letters of up to four people who said yes, then how many more. */
 @Composable
-private fun YesFaces(names: List<String>) {
+fun YesFaces(names: List<String>) {
     val colors = MeetfulTheme.colors
     Row(
         verticalAlignment = Alignment.CenterVertically,

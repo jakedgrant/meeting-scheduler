@@ -7,7 +7,9 @@ import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.zIndex
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -25,6 +27,8 @@ fun MainTabView(
     purchaseService: PurchaseService?,
     screens: PollScreenEnvironment,
 ) {
+    // Finishes saves made on leaving a poll and shows their Undo toast over whichever screen is next.
+    val leaveSaves = screens.leaveSaves
     var selectedTab by remember { mutableStateOf(0) }
     // Both controllers outlive a tab switch, so each tab's screens (and their models) stay owned by a
     // live back stack until they are popped or the session ends, instead of being orphaned in the store.
@@ -50,6 +54,7 @@ fun MainTabView(
         }
     ) { padding ->
         Box(modifier = Modifier.padding(padding)) {
+            LeaveToastHost(leaveSaves, Modifier.align(Alignment.BottomCenter).zIndex(1f))
             when (selectedTab) {
                 0 -> {
                     // Polls Tab with Navigation
