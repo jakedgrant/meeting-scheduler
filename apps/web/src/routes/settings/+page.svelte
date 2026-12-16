@@ -6,12 +6,14 @@
 
 	import { createSessionWork } from '$lib/session-scope';
 	import { CALENDAR_DECLINED_MESSAGE, parseCalendarResult } from '$lib/calendar-result';
+	import { CONFLICT_WINDOWS, conflictWindow, type ConflictWindowMinutes } from '$lib/conflict-window';
 	const work = createSessionWork();
 	onDestroy(() => work.dispose());
 
 	let displayName = $state('');
 	let avatarUrl = $state('');
 	let timezone = $state('UTC');
+	let windowMinutes = $state<ConflictWindowMinutes>(0);
 	let loading = $state(false);
 	let errorMessage = $state('');
 	let successMessage = $state('');
@@ -23,7 +25,7 @@
 			if (account === (value?.id ?? null)) return;
 			account = value?.id ?? null;
 			work.invalidate();
-			displayName = ''; avatarUrl = ''; timezone = 'UTC';
+			displayName = ''; avatarUrl = ''; timezone = 'UTC'; windowMinutes = 0;
 			loading = false; errorMessage = ''; successMessage = ''; calendarError = '';
 		});
 		const result = parseCalendarResult(new URLSearchParams(window.location.search).get('calendar'));
@@ -72,6 +74,7 @@
 			displayName = $profile.display_name || '';
 			avatarUrl = $profile.avatar_url || '';
 			timezone = $profile.timezone || 'UTC';
+			windowMinutes = conflictWindow($profile.conflict_window_minutes);
 		}
 	});
 
@@ -81,11 +84,15 @@
 		errorMessage = '';
 		successMessage = '';
 
+		// iOS and Android save the window on its own, so an untouched field here must not overwrite
+		// a newer choice made on another device.
+		const windowChanged = windowMinutes !== conflictWindow($profile?.conflict_window_minutes);
 		try {
 			await updateProfile({
 				display_name: displayName || null,
 				avatar_url: avatarUrl || null,
 				timezone: timezone || 'UTC',
+				...(windowChanged ? { conflict_window_minutes: windowMinutes } : {}),
 			});
 			if (isCurrent()) successMessage = 'Profile updated successfully!';
 		} catch (err) {
@@ -201,6 +208,16 @@
 				{#if calendarError || $calendarStatusError}
 					<div class="calendar-error">{calendarError || $calendarStatusError}</div>
 				{/if}
+			</div>
+
+			<div class="form-group">
+				<label for="conflict-window">Conflict window</label>
+				<select id="conflict-window" bind:value={windowMinutes} disabled={loading}>
+					{#each CONFLICT_WINDOWS as window}
+						<option value={window.minutes}>{window.label}</option>
+					{/each}
+				</select>
+				<small class="help-text">Also flag calendar events that start or end this close to a poll time, except all-day times. Applies on every device.</small>
 			</div>
 
 			<div class="form-actions">

@@ -60,6 +60,11 @@ fun PollDetailView(
     var showLeavePollDialog by remember(model) { mutableStateOf(false) }
     // A poll the account left and does not own is no longer in its list, so close the screen.
     LaunchedEffect(model, model.hasLeftPoll) { if (model.hasLeftPoll) onNavigateBack() }
+    // A window saved in Settings, or loaded from another device's change, asks a new question. A tab
+    // switch disposes this screen, so the check is compared with the window rather than watched for changes.
+    LaunchedEffect(model) {
+        snapshotFlow { model.conflictWindow }.collect { holder.launch { checkCalendarIfWindowChanged() } }
+    }
     var pickOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
     var conflictOption by remember(model) { mutableStateOf<PollTimeOption?>(null) }
     // Null until the viewer picks a tab; until then it follows whether they can still answer.
@@ -161,7 +166,7 @@ fun PollDetailView(
                     }
                 } else if (model.calendarCheck.checkedSources.isNotEmpty()) {
                     item {
-                        Text("Checked ${calendarSourceNames(model.calendarCheck.checkedSources)}.", style = MaterialTheme.typography.bodySmall,
+                        Text(checkedCaption(model.calendarCheck, model.timeOptions), style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -475,7 +480,8 @@ fun PollDetailView(
     }
 
     conflictOption?.let { option ->
-        CalendarConflictsSheet(option, model.calendarCheck.events[option.id].orEmpty(), onDismiss = { conflictOption = null })
+        CalendarConflictsSheet(option, model.calendarCheck.events[option.id].orEmpty(), model.calendarCheck.window,
+            onDismiss = { conflictOption = null })
     }
 
     pickOption?.let { option ->
@@ -700,6 +706,13 @@ fun StatusBadge(status: PollStatus) {
             color = foregroundColor
         )
     }
+}
+
+private fun checkedCaption(check: CalendarCheck, options: List<PollTimeOption>): String {
+    val sources = calendarSourceNames(check.checkedSources)
+    // The window never widens all-day options, so an all-day poll's check didn't use it.
+    return if (check.window == ConflictWindow.NONE || options.all { it.isAllDay }) "Checked $sources."
+    else "Checked $sources, including events within ${check.window.label}."
 }
 
 private fun calendarSourceNames(sources: List<CalendarSource>): String =

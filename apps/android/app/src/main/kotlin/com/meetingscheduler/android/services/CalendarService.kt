@@ -20,6 +20,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
 import com.meetingscheduler.android.models.CalendarCheck
 import com.meetingscheduler.android.models.CalendarConflict
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.models.DeviceBusyPeriod
 import com.meetingscheduler.android.models.PollTimeOption
 import io.github.jan.supabase.functions.functions
@@ -60,7 +61,7 @@ class CalendarService(
     private val readDevicePreference: (suspend (String) -> Boolean)? = null,
     private val writeDevicePreference: (suspend (String, Boolean) -> Unit)? = null,
     private val readPermission: (() -> Boolean)? = null,
-    private val readDeviceConflicts: (suspend (List<PollTimeOption>, String) -> Set<String>)? = null,
+    private val readDeviceConflicts: (suspend (List<PollTimeOption>, String, ConflictWindow) -> Set<String>)? = null,
 ) : PollDetailCalendar, SettingsCalendar {
     private val json = Json { ignoreUnknownKeys = true }
     private var connectionGeneration = 0
@@ -80,6 +81,9 @@ class CalendarService(
 
     val isEnabled: Boolean
         get() = appleCalendarEnabled || googleCalendarEnabled
+
+    override val conflictWindow: ConflictWindow
+        get() = authService.profile?.conflictWindow ?: ConflictWindow.NONE
 
     init {
         updatePermissionStatus()
@@ -245,17 +249,18 @@ class CalendarService(
     /**
      * Checks every option against the enabled sources (F16; see docs/calendar-coverage.md).
      * Google uses one bounded backend call; no provider tokens reach Android. A source that
-     * cannot be checked leaves its options unchecked rather than conflict-free.
+     * cannot be checked leaves its options unchecked rather than conflict-free. Timed options are
+     * widened by the account's [conflictWindow].
      */
-    override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String): CalendarCheck {
+    override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String, window: ConflictWindow): CalendarCheck {
         if (options.isEmpty()) return CalendarCheck.NONE
         val owner = captureOwner() ?: return CalendarCheck.NONE
         val sources = mutableListOf<Pair<CalendarSource, Set<String>?>>()
         var deviceEvents = emptyMap<String, List<CalendarConflict>>()
         if (appleCalendarEnabled) {
             val events = try {
-                readDeviceConflicts?.invoke(options, pollTimeZone)?.associateWith { emptyList<CalendarConflict>() }
-                    ?: withContext(Dispatchers.IO) { readDeviceEvents(options, pollTimeZone) }
+                readDeviceConflicts?.invoke(options, pollTimeZone, window)?.associateWith { emptyList<CalendarConflict>() }
+                    ?: withContext(Dispatchers.IO) { readDeviceEvents(options, pollTimeZone, window) }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -267,17 +272,7 @@ class CalendarService(
         }
         if (googleCalendarEnabled) {
             val busy = try {
-                val response = invokeOwned("check-calendar-conflicts", buildJsonObject {
-                    put("timeOptions", kotlinx.serialization.json.buildJsonArray {
-                        options.forEach { option ->
-                            add(buildJsonObject {
-                                put("id", option.id)
-                                put("start_time", option.startTime.toString())
-                                put("end_time", option.endTime.toString())
-                            })
-                        }
-                    })
-                }, owner.credential)
+                val response = invokeOwned("check-calendar-conflicts", conflictRequest(options, window), owner.credential)
                 if (!response.status.isSuccess()) throw IllegalStateException("Calendar coverage unknown")
                 val result = json.decodeFromString<ConflictResponse>(response.bodyAsText())
                 // An unrecognized coverage cannot be labelled honestly, so it counts as unchecked.
@@ -291,11 +286,11 @@ class CalendarService(
             if (!isCurrent(owner)) return CalendarCheck.NONE
             sources += CalendarSource.GOOGLE_CALENDAR to busy
         }
-        return CalendarCheck.combine(options.map { it.id }.toSet(), sources).copy(events = deviceEvents)
+        return CalendarCheck.combine(options.map { it.id }.toSet(), sources, window).copy(events = deviceEvents)
     }
 
     /** One Instances query (recurrences expanded) across every device calendar: the events behind each busy option. */
-    private fun readDeviceEvents(options: List<PollTimeOption>, pollTimeZone: String): Map<String, List<CalendarConflict>> {
+    private fun readDeviceEvents(options: List<PollTimeOption>, pollTimeZone: String, window: ConflictWindow): Map<String, List<CalendarConflict>> {
         if (!hasCalendarPermission) throw IllegalStateException("Calendar permission missing")
         val contentResolver: ContentResolver = context?.contentResolver ?: throw IllegalStateException("No calendar provider")
         // All-day instances are stored at UTC midnights and match by date, so pad the window.
@@ -330,7 +325,7 @@ class CalendarService(
                     declined = it.getInt(5) == CalendarContract.Attendees.ATTENDEE_STATUS_DECLINED,
                 ) ?: continue
                 val event = CalendarConflict(it.getString(6).orEmpty(), it.getString(7).orEmpty(), eventBegin, eventEnd, allDay)
-                DeviceBusyPeriod.busyOptionIds(options, pollTimeZone, listOf(period), deviceZone).forEach { id ->
+                DeviceBusyPeriod.busyOptionIds(options, pollTimeZone, listOf(period), deviceZone, window).forEach { id ->
                     events.getOrPut(id) { mutableListOf() } += event
                 }
             }
@@ -344,5 +339,23 @@ private data class ConnectionStatus(val connected: Boolean, val accountEmail: St
     val requiresReconnect: Boolean, val revocationPending: Boolean)
 @Serializable
 private data class AuthorizationStart(val authorizationURL: String)
+/**
+ * The `check-calendar-conflicts` body. No window sends no field, so a backend that predates it
+ * still answers the overlap-only check; all-day options are marked so they are never widened.
+ */
+internal fun conflictRequest(options: List<PollTimeOption>, window: ConflictWindow) = buildJsonObject {
+    put("timeOptions", kotlinx.serialization.json.buildJsonArray {
+        options.forEach { option ->
+            add(buildJsonObject {
+                put("id", option.id)
+                put("start_time", option.startTime.toString())
+                put("end_time", option.endTime.toString())
+                if (option.isAllDay) put("all_day", true)
+            })
+        }
+    })
+    if (window != ConflictWindow.NONE) put("conflictWindowMinutes", window.minutes)
+}
+
 @Serializable
 private data class ConflictResponse(val success: Boolean, val coverage: String, val conflictingIds: List<String>)

@@ -3,7 +3,11 @@ import { base64url, pkceChallenge, sha256, TokenCipher } from "./crypto.ts";
 import { CALENDAR_SCOPE, GoogleCalendarProvider } from "./google.ts";
 import { calendarHandler } from "./http.ts";
 import { authenticateCalendar } from "./identity.ts";
-import { CalendarService, parseOptions } from "./service.ts";
+import {
+  CalendarService,
+  parseConflictWindow,
+  parseOptions,
+} from "./service.ts";
 import {
   CalendarError,
   type Connection,
@@ -964,6 +968,108 @@ Deno.test("one FreeBusy request covers many slots and honors half-open interval 
   }];
   equal((await service.conflicts(identity, options)).conflictingIds, ["slot"]);
   equal(calls, 1);
+});
+
+Deno.test("the conflict window widens timed options, asks FreeBusy for the widened span and leaves all-day options alone", async () => {
+  let range: { timeMin: string; timeMax: string } | undefined;
+  // Busy 13:30-14:30: it ends 30 minutes before the slot starts.
+  const provider = new GoogleCalendarProvider(
+    "client",
+    "server-secret",
+    "https://project.example.test/callback",
+    (_input, init) => {
+      range = JSON.parse(init!.body as string);
+      return Promise.resolve(Response.json({
+        calendars: {
+          primary: {
+            busy: [{
+              start: "2026-11-02T13:30:00Z",
+              end: "2026-11-02T14:30:00Z",
+            }],
+          },
+        },
+      }));
+    },
+  );
+  const f = await fixture();
+  await f.connect();
+  const service = new CalendarService(f.repository, provider, f.cipher, {
+    webOrigins: [],
+    mobileReturnURL: "meetingscheduler://calendar/callback",
+  });
+  // The all-day option's stored interval starts 30 minutes after the busy interval ends.
+  const allDay = {
+    id: "all-day",
+    start_time: "2026-11-02T15:00:00Z",
+    end_time: "2026-11-03T15:00:00Z",
+    all_day: true as const,
+  };
+  const options = [slot, allDay];
+
+  equal((await service.conflicts(identity, options)).conflictingIds, []);
+  equal(range, {
+    timeMin: "2026-11-02T15:00:00.000Z",
+    timeMax: "2026-11-03T15:00:00.000Z",
+    items: [{ id: "primary" }],
+  });
+  equal((await service.conflicts(identity, options, 15)).conflictingIds, []);
+  // Widened intervals stay half-open: ending exactly 30 minutes before is outside a 30-minute window.
+  equal((await service.conflicts(identity, options, 30)).conflictingIds, []);
+  equal((await service.conflicts(identity, options, 60)).conflictingIds, [
+    "slot",
+  ]);
+  equal(range, {
+    timeMin: "2026-11-02T14:00:00.000Z",
+    timeMax: "2026-11-03T15:00:00.000Z",
+    items: [{ id: "primary" }],
+  });
+});
+
+Deno.test("the conflict window is one of the offered choices and counts toward the 93-day bound", async () => {
+  equal(parseConflictWindow(undefined), 0);
+  for (let minutes = 0; minutes <= 180; minutes += 15) {
+    equal(parseConflictWindow(minutes), minutes);
+  }
+  for (const value of [null, -15, 1, 50, 195, 240, "60", 60.5]) {
+    await rejects(() => parseConflictWindow(value), "invalid_conflict_window");
+  }
+  const last = {
+    id: "last",
+    start_time: "2027-02-03T14:00:00Z",
+    end_time: "2027-02-03T15:00:00Z",
+  };
+  // Exactly 93 days from the slot's start to the last option's end.
+  equal(parseOptions([slot, last]).length, 2);
+  await rejects(() => parseOptions([slot, last], 15), "invalid_options");
+  equal(parseOptions([{ ...slot, all_day: true }], 120), [{
+    ...slot,
+    all_day: true,
+  }]);
+  equal(parseOptions([{ ...slot, all_day: false }]), [slot]);
+  await rejects(
+    () => parseOptions([{ ...slot, all_day: "yes" }]),
+    "invalid_options",
+  );
+});
+
+Deno.test("HTTP passes the conflict window through and rejects one no client offers", async () => {
+  const f = await fixture();
+  await f.connect();
+  // Ends 10 minutes before the slot starts.
+  f.provider.busyHook = () =>
+    Promise.resolve([{
+      start: "2026-11-02T14:00:00Z",
+      end: "2026-11-02T14:50:00Z",
+    }]);
+  const check = (body: Record<string, unknown>) =>
+    f.handlers("conflicts")(request({ timeOptions: [slot], ...body }));
+  equal((await (await check({})).json()).conflictingIds, []);
+  equal(
+    (await (await check({ conflictWindowMinutes: 15 })).json()).conflictingIds,
+    ["slot"],
+  );
+  equal((await check({ conflictWindowMinutes: 50 })).status, 400);
+  equal((await check({ conflictWindowMinutes: "15" })).status, 400);
 });
 
 Deno.test("FreeBusy per-calendar errors and malformed coverage are failures, even with HTTP 200", async () => {

@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meetingscheduler.android.FailureLog
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.services.AccountScreenAuth
 import com.meetingscheduler.android.services.ScreenBilling
 import com.meetingscheduler.android.services.SettingsCalendar
@@ -24,11 +25,20 @@ class SettingsModel(
 
     var isSigningOut by mutableStateOf(false)
         private set
+    /** The conflict window being saved; the profile's window shows otherwise. */
+    var savingConflictWindow by mutableStateOf<ConflictWindow?>(null)
+        private set
+    var conflictWindowSaveFailed by mutableStateOf(false)
+        private set
 
     val displayName: String get() = auth.profile?.displayName ?: auth.accountEmail ?: "User"
     val email: String get() = auth.accountEmail ?: ""
     val avatarUrl: String? get() = auth.profile?.avatarUrl
     val hasProAccess: Boolean get() = billing?.hasProAccess == true
+    val conflictWindow: ConflictWindow
+        get() = savingConflictWindow ?: auth.profile?.conflictWindow ?: ConflictWindow.NONE
+    /** The window is part of the profile, so it can't be changed before the profile loads. */
+    val canChangeConflictWindow: Boolean get() = auth.profile != null && savingConflictWindow == null
 
     /** The first letters of the first two words of [displayName], or its first two characters. */
     val initials: String
@@ -62,6 +72,25 @@ class SettingsModel(
     }
 
     suspend fun setGoogleCalendar(enabled: Boolean) = calendar.setGoogleCalendarEnabled(enabled)
+
+    /** Saves the account's conflict window, which every device reads from the profile. */
+    suspend fun saveConflictWindow(window: ConflictWindow) {
+        if (!canChangeConflictWindow || window == auth.profile?.conflictWindow) return
+        savingConflictWindow = window
+        conflictWindowSaveFailed = false
+        try {
+            auth.updateConflictWindow(window)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (isCurrent()) {
+                conflictWindowSaveFailed = true
+                FailureLog.record("SettingsView", "Failed to save the conflict window", e)
+            }
+        } finally {
+            if (isCurrent()) savingConflictWindow = null
+        }
+    }
 
     suspend fun signOut() {
         isSigningOut = true

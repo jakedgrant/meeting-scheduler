@@ -325,9 +325,9 @@ class ReviewedIsolationTest {
                 override val status = events
                 override suspend fun loadProfile(userId: String, credential: String) = profile(userId)
             }, kotlin.time.Clock.System)
-            val calendar = CalendarService(null, auth, scope, connectionTransport = { _, _ -> "{\"connected\":true,\"accountEmail\":\"current@example.test\",\"requiresReconnect\":false,\"revocationPending\":false}" }, readDevicePreference = { true }, readPermission = { true }, supabase = shared, readDeviceConflicts = { _, _ -> emptySet() })
+            val calendar = CalendarService(null, auth, scope, connectionTransport = { _, _ -> "{\"connected\":true,\"accountEmail\":\"current@example.test\",\"requiresReconnect\":false,\"revocationPending\":false}" }, readDevicePreference = { true }, readPermission = { true }, supabase = shared, readDeviceConflicts = { _, _, _ -> emptySet() })
             auth.onBoundary { calendar.resetSession() }; events.emit(SessionStatus.Authenticated(session("A", "original")))
-            val old = async { calendar.checkPollConflicts(listOf(PollTimeOption("option-A", "poll-A", stamp, stamp + kotlin.time.Duration.parse("1h"), createdAt = stamp)), "UTC") }
+            val old = async { calendar.checkPollConflicts(listOf(PollTimeOption("option-A", "poll-A", stamp, stamp + kotlin.time.Duration.parse("1h"), createdAt = stamp)), "UTC", ConflictWindow.NONE) }
             started.await(); events.emit(SessionStatus.Authenticated(session(replacement, "replacement"))); reply.complete(Unit)
             assertEquals(CalendarCheck.NONE, old.await()); assertEquals(1, calls); assertNull(calendar.calendarError)
             assertEquals("current@example.test", calendar.googleCalendarAccountEmail)
@@ -358,9 +358,9 @@ class ReviewedIsolationTest {
                 override suspend fun loadProfile(userId: String, credential: String) = profile(userId)
             }, kotlin.time.Clock.System)
             val calendar = CalendarService(null, auth, scope, connectionTransport = { _, _ -> "{\"connected\":true,\"accountEmail\":\"current@example.test\",\"requiresReconnect\":false,\"revocationPending\":false}" }, readDevicePreference = { true }, readPermission = { true }, supabase = shared,
-                readDeviceConflicts = { _, zone -> assertEquals("Pacific/Auckland", zone); if (deviceFails) error("permission revoked"); setOf("device-busy") })
+                readDeviceConflicts = { _, zone, _ -> assertEquals("Pacific/Auckland", zone); if (deviceFails) error("permission revoked"); setOf("device-busy") })
             auth.onBoundary { calendar.resetSession() }; events.emit(SessionStatus.Authenticated(session("A", "original")))
-            val check = calendar.checkPollConflicts(options, "Pacific/Auckland")
+            val check = calendar.checkPollConflicts(options, "Pacific/Auckland", ConflictWindow.NONE)
             val googleChecked = google == "primary"
             val busy = (if (deviceFails) emptySet() else setOf("device-busy")) + (if (googleChecked) setOf("google-busy") else emptySet())
             assertEquals(busy, check.busy)
@@ -368,6 +368,43 @@ class ReviewedIsolationTest {
             assertEquals(listOfNotNull(CalendarSource.APPLE_CALENDAR.takeIf { !deviceFails }, CalendarSource.GOOGLE_CALENDAR.takeIf { googleChecked }), check.checkedSources)
             assertEquals(listOfNotNull(CalendarSource.APPLE_CALENDAR.takeIf { deviceFails }, CalendarSource.GOOGLE_CALENDAR.takeIf { !googleChecked }), check.failedSources)
             assertNull(calendar.calendarError)
+            auth.dispose(); scope.cancel(); shared.close()
+        }
+    }
+
+    @Test(timeout = 15000) fun conflictChecksUseTheProfileConflictWindowForBothSources() = runBlocking {
+        val hour = kotlin.time.Duration.parse("1h")
+        val options = listOf(
+            PollTimeOption("timed", "poll-A", stamp, stamp + hour, createdAt = stamp),
+            PollTimeOption("day", "poll-A", stamp + hour * 24, stamp + hour * 48, isAllDay = true, createdAt = stamp),
+        )
+        for (window in listOf(ConflictWindow.NONE, ConflictWindow.ONE_HOUR)) {
+            val bodies = ConcurrentLinkedQueue<String>()
+            val shared = client(MockEngine { request ->
+                bodies += String(request.body.toByteArray())
+                respond("{\"success\":true,\"coverage\":\"primary\",\"conflictingIds\":[]}", headers = headersOf(HttpHeaders.ContentType, "application/json"))
+            })
+            shared.auth.setSessionStatus(SessionStatus.NotAuthenticated()); shared.auth.importSession(session("A", "original"), autoRefresh = false)
+            val events = MutableSharedFlow<SessionStatus>(); val gateway = SupabaseAuthGateway(shared, Dispatchers.Unconfined)
+            val scope = createApplicationScope(Dispatchers.Unconfined)
+            val auth = AuthService(scope, null, object : AuthGateway by gateway {
+                override val status = events
+                override suspend fun loadProfile(userId: String, credential: String) = profile(userId).copy(conflictWindow = window)
+            }, kotlin.time.Clock.System)
+            val deviceWindows = mutableListOf<ConflictWindow>()
+            val calendar = CalendarService(null, auth, scope, connectionTransport = { _, _ -> "{\"connected\":true,\"accountEmail\":\"current@example.test\",\"requiresReconnect\":false,\"revocationPending\":false}" }, readDevicePreference = { true }, readPermission = { true }, supabase = shared,
+                readDeviceConflicts = { _, _, deviceWindow -> deviceWindows += deviceWindow; emptySet() })
+            auth.onBoundary { calendar.resetSession() }; events.emit(SessionStatus.Authenticated(session("A", "original")))
+            withTimeout(5000) { while (auth.profile == null) yield() }
+            assertEquals(window, calendar.conflictWindow)
+            val check = calendar.checkPollConflicts(options, "UTC", calendar.conflictWindow)
+            assertEquals(window, check.window)
+            assertEquals(listOf(window), deviceWindows)
+            val body = Json.parseToJsonElement(bodies.single()).jsonObject
+            // No window sends no field, so a backend that predates it still answers.
+            assertEquals(window.minutes.takeIf { it > 0 }?.toString(), body["conflictWindowMinutes"]?.jsonPrimitive?.content)
+            val sent = body["timeOptions"]!!.toString()
+            assertEquals(1, Regex("\"all_day\":true").findAll(sent).count())
             auth.dispose(); scope.cancel(); shared.close()
         }
     }
@@ -394,10 +431,10 @@ class ReviewedIsolationTest {
             }, kotlin.time.Clock.System)
             val gate = CompletableDeferred<Unit>(); val started = CompletableDeferred<Unit>()
             val calendar = CalendarService(null, auth, scope, connectionTransport = { _, _ -> "{\"connected\":true,\"accountEmail\":\"current@example.test\",\"requiresReconnect\":false,\"revocationPending\":false}" }, readDevicePreference = { true }, readPermission = { true }, supabase = shared,
-                readDeviceConflicts = { _, _ -> started.complete(Unit); gate.await(); if (fails) error("old device failure"); setOf("old-conflict") })
+                readDeviceConflicts = { _, _, _ -> started.complete(Unit); gate.await(); if (fails) error("old device failure"); setOf("old-conflict") })
             auth.onBoundary { calendar.resetSession() }
             events.emit(SessionStatus.Authenticated(session("A", "old-session")))
-            val pending = async { calendar.checkPollConflicts(listOf(PollTimeOption("option-A", "poll-A", stamp, stamp + kotlin.time.Duration.parse("1h"), createdAt = stamp)), "UTC") }
+            val pending = async { calendar.checkPollConflicts(listOf(PollTimeOption("option-A", "poll-A", stamp, stamp + kotlin.time.Duration.parse("1h"), createdAt = stamp)), "UTC", ConflictWindow.NONE) }
             started.await(); events.emit(SessionStatus.Authenticated(session(newAccount, "new-session")))
             gate.complete(Unit); assertEquals(CalendarCheck.NONE, pending.await())
             assertEquals(0, backendCalls); assertNull(calendar.calendarError)

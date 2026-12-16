@@ -20,11 +20,17 @@ data class CalendarCheck(
     val failedSources: List<CalendarSource> = emptyList(),
     /** The device events behind each busy option. Google never names its events, so its options have none. */
     val events: Map<String, List<CalendarConflict>> = emptyMap(),
+    /** The conflict window the sources were checked with. */
+    val window: ConflictWindow = ConflictWindow.NONE,
 ) {
     companion object {
         val NONE = CalendarCheck()
 
-        fun combine(optionIds: Set<String>, sources: List<Pair<CalendarSource, Set<String>?>>): CalendarCheck {
+        fun combine(
+            optionIds: Set<String>,
+            sources: List<Pair<CalendarSource, Set<String>?>>,
+            window: ConflictWindow = ConflictWindow.NONE,
+        ): CalendarCheck {
             val busy = sources.mapNotNull { it.second }.flatten().toSet() intersect optionIds
             val failed = sources.filter { it.second == null }.map { it.first }
             return CalendarCheck(
@@ -32,6 +38,7 @@ data class CalendarCheck(
                 unchecked = if (failed.isEmpty()) emptySet() else optionIds - busy,
                 checkedSources = sources.filter { it.second != null }.map { it.first },
                 failedSources = failed,
+                window = window,
             )
         }
     }
@@ -64,20 +71,28 @@ sealed interface DeviceBusyPeriod {
         }
 
         /**
-         * Option IDs that overlap any busy period. All-day options and all-day events compare dates;
-         * otherwise an all-day event covers its dates in the device zone and an all-day option covers
-         * its stored interval.
+         * Option IDs that overlap any busy period, with timed options widened by [window]. All-day
+         * options and all-day events compare dates; otherwise an all-day event covers its dates in
+         * the device zone and an all-day option covers its stored interval. All-day options are
+         * never widened.
          */
-        fun busyOptionIds(options: List<PollTimeOption>, pollTimeZone: String, periods: List<DeviceBusyPeriod>, deviceZone: TimeZone): Set<String> =
+        fun busyOptionIds(
+            options: List<PollTimeOption>,
+            pollTimeZone: String,
+            periods: List<DeviceBusyPeriod>,
+            deviceZone: TimeZone,
+            window: ConflictWindow,
+        ): Set<String> =
             options.filter { option ->
+                val (start, end) = window.widened(option)
                 periods.any { period ->
                     when (period) {
                         is AllDay -> if (option.isAllDay) {
                             PollDates.allDayDate(option.startTime, pollTimeZone).let { it >= period.first && it < period.end }
                         } else {
-                            period.first.atStartOfDayIn(deviceZone) < option.endTime && period.end.atStartOfDayIn(deviceZone) > option.startTime
+                            period.first.atStartOfDayIn(deviceZone) < end && period.end.atStartOfDayIn(deviceZone) > start
                         }
-                        is Timed -> period.start < option.endTime && period.end > option.startTime
+                        is Timed -> period.start < end && period.end > start
                     }
                 }
             }.map { it.id }.toSet()

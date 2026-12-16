@@ -1,6 +1,10 @@
 import { logEvent } from "../diagnostics.ts";
 import { CalendarError, type Identity } from "./types.ts";
-import { CalendarService, parseOptions } from "./service.ts";
+import {
+  CalendarService,
+  parseConflictWindow,
+  parseOptions,
+} from "./service.ts";
 
 export interface HandlerDependencies {
   service: CalendarService;
@@ -139,10 +143,12 @@ export function calendarHandler(
     const input = await body(request);
     let result;
     if (kind === "conflicts") {
-      onlyKeys(input, ["timeOptions"]);
+      onlyKeys(input, ["timeOptions", "conflictWindowMinutes"]);
+      const windowMinutes = parseConflictWindow(input.conflictWindowMinutes);
       result = await deps.service.conflicts(
         identity,
-        parseOptions(input.timeOptions),
+        parseOptions(input.timeOptions, windowMinutes),
+        windowMinutes,
       );
     } else {
       if (input.action === "status") {

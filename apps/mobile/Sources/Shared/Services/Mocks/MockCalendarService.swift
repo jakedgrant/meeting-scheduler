@@ -15,6 +15,8 @@ public final class MockCalendarService: CalendarServiceProtocol {
     /// Replaces the default add, which records the event in `addedEvents` and reports success.
     public var eventAdder: (@MainActor (DeviceCalendarEvent) async -> DeviceCalendarAddResult)?
     public private(set) var addedEvents: [DeviceCalendarEvent] = []
+    /// The window of each conflict check and each device conflict read, in order.
+    public private(set) var requestedWindows: [ConflictWindow] = []
 
     public var isEnabled: Bool {
         appleCalendarEnabled || googleCalendarEnabled
@@ -57,12 +59,18 @@ public final class MockCalendarService: CalendarServiceProtocol {
     public func refreshGoogleCalendarConnection() async {}
     public func refreshAppleCalendarAccess() {}
 
-    public func checkConflicts(for timeOptions: [PollTimeOption], pollTimeZone: String?) async -> CalendarCheckResult {
+    public func checkConflicts(
+        for timeOptions: [PollTimeOption], pollTimeZone: String?, window: ConflictWindow
+    ) async -> CalendarCheckResult {
+        requestedWindows.append(window)
         if let conflictChecker { return await conflictChecker(timeOptions, pollTimeZone) }
         return .none
     }
 
-    public func deviceConflicts(for option: PollTimeOption, pollTimeZone: String?) async -> [CalendarConflict] {
+    public func deviceConflicts(
+        for option: PollTimeOption, pollTimeZone: String?, window: ConflictWindow
+    ) async -> [CalendarConflict] {
+        requestedWindows.append(window)
         if let deviceConflictLoader { return await deviceConflictLoader(option, pollTimeZone) }
         return []
     }

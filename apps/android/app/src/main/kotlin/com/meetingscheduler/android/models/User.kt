@@ -20,4 +20,7 @@ data class Profile(
     /** When the account finished or skipped onboarding; null until then. */
     @SerialName("onboarding_completed_at")
     val onboardingCompletedAt: Instant? = null,
+    /** How near a calendar event can be to a timed option and still conflict. */
+    @SerialName("conflict_window_minutes")
+    val conflictWindow: ConflictWindow = ConflictWindow.NONE,
 )

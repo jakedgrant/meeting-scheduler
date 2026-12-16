@@ -80,7 +80,7 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
         const prefix = `import {writable} from 'svelte/store';`;
         const contents = {
           'supabase': `export const supabase=${reference}.supabase;`,
-          'stores/auth': `${prefix} export const user=writable(null);`,
+          'stores/auth': `${prefix} export const user=writable(null),profile=writable(null); ${reference}.profile=profile;`,
           'stores/calendar': `${prefix} export const calendarEnabled=writable(false),calendarConflicts=writable(new Set()),calendarUnchecked=writable(new Set()),calendarCoverage=writable(null),calendarLoading=writable(false),calendarStatusError=writable(null); ${reference}.calendar={calendarEnabled,calendarConflicts,calendarUnchecked,calendarCoverage,calendarStatusError}; export async function checkCalendarConflicts(){}`,
           'availability-editor': `import {createAvailabilityEditor as real} from '${lib}/availability-editor.ts'; export const createAvailabilityEditor=commands=>${reference}.editor ?? real(commands);`,
           '$app/stores': `${prefix} export const page=writable({params:{id:'${pollId}',timeOptionId:'${optionId}'}});`,
@@ -365,6 +365,26 @@ test('calendar lines distinguish busy from unchecked options and name what was c
   assert.match(html, /Conflicts with an event on your Google Calendar/);
   assert.match(html, /aria-label="Conflict: an event on your Google Calendar"/);
   assert.doesNotMatch(html, /class="unchecked/);
+});
+
+test('the caption and the conflict dialog name the conflict window for timed options only', async t => {
+  const { actual, state, primePage } = await fixture(t, { member: true });
+  const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
+  editor.initialize(snapshot());
+  primePage(editor);
+  state.profile.set({ id: memberId, conflict_window_minutes: 60 });
+  state.calendar.calendarEnabled.set(true);
+  state.calendar.calendarCoverage.set('primary calendar');
+  state.calendar.calendarConflicts.set(new Set([optionId]));
+  let html = actual.render(actual.Page).body;
+  assert.match(html, /Checked Google Calendar \(primary calendar\), including events within 1 hour\./);
+  assert.match(html, /busy during this time or within 1 hour of it\./);
+  const [option] = actual.get(actual.currentPollTimeOptions);
+  actual.currentPollTimeOptions.set([{ ...option, is_all_day: true }]);
+  html = actual.render(actual.Page).body;
+  assert.match(html, /Checked Google Calendar \(primary calendar\)\./);
+  assert.match(html, /busy during this time\. It doesn/);
+  assert.doesNotMatch(html, /within 1 hour/);
 });
 
 test('time option rows show the answer and the tally (time option row spec)', async t => {

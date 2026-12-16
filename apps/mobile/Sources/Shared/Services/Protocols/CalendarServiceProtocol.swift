@@ -23,8 +23,12 @@ public protocol CalendarServiceProtocol: AnyObject, Observable, Sendable {
 
     // MARK: - Conflict Checking
 
-    func checkConflicts(for timeOptions: [PollTimeOption], pollTimeZone: String?) async -> CalendarCheckResult
-    func deviceConflicts(for option: PollTimeOption, pollTimeZone: String?) async -> [CalendarConflict]
+    func checkConflicts(
+        for timeOptions: [PollTimeOption], pollTimeZone: String?, window: ConflictWindow
+    ) async -> CalendarCheckResult
+    func deviceConflicts(
+        for option: PollTimeOption, pollTimeZone: String?, window: ConflictWindow
+    ) async -> [CalendarConflict]
 
     // MARK: - Add to Calendar
 

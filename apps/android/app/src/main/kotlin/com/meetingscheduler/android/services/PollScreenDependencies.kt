@@ -59,6 +59,8 @@ interface PollDetailPolls : PollResponsesPolls {
 /** The calendar checks the detail screen runs. `CalendarService` implements it. */
 interface PollDetailCalendar {
     val calendarError: String?
+    /** The account's conflict window, from the profile every device shares. */
+    val conflictWindow: ConflictWindow
     suspend fun refreshGoogleCalendarConnection()
-    suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String): CalendarCheck
+    suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String, window: ConflictWindow): CalendarCheck
 }

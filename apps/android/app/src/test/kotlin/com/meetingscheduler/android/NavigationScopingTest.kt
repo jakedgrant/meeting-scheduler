@@ -86,7 +86,8 @@ class NavigationScopingTest {
     private object NoCalendar : PollDetailCalendar {
         override val calendarError: String? = null
         override suspend fun refreshGoogleCalendarConnection() {}
-        override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String) = CalendarCheck.NONE
+        override val conflictWindow = ConflictWindow.NONE
+        override suspend fun checkPollConflicts(options: List<PollTimeOption>, pollTimeZone: String, window: ConflictWindow) = CalendarCheck.NONE
     }
 
     private class MemoryStore : PollCreationStore {

@@ -241,8 +241,11 @@ public final class CalendarService: CalendarServiceProtocol {
     /// - Parameters:
     ///   - timeOptions: The poll's time options.
     ///   - pollTimeZone: The poll's IANA zone, which gives all-day options their dates.
+    ///   - window: How far before and after a timed option an event still conflicts.
     /// - Returns: Busy options, plus the options a failed source could not cover.
-    public func checkConflicts(for timeOptions: [PollTimeOption], pollTimeZone: String?) async -> CalendarCheckResult {
+    public func checkConflicts(
+        for timeOptions: [PollTimeOption], pollTimeZone: String?, window: ConflictWindow
+    ) async -> CalendarCheckResult {
         let credentials = AccountRequestContext.credentials ?? requestCredentials()
         return await AccountRequestContext.$credentials.withValue(credentials) {
             let account = accountId
@@ -251,21 +254,23 @@ public final class CalendarService: CalendarServiceProtocol {
 
             var sources: [(CalendarSource, Set<UUID>?)] = []
             if appleCalendarEnabled {
-                let busy = await checkAppleCalendarConflicts(for: timeOptions, pollTimeZone: pollTimeZone)
+                let busy = await checkAppleCalendarConflicts(for: timeOptions, pollTimeZone: pollTimeZone, window: window)
                 guard account == accountId, generation == connectionGeneration, !Task.isCancelled else { return .none }
                 sources.append((.appleCalendar, busy))
             }
             if googleCalendarEnabled {
-                let busy = await checkGoogleCalendarConflicts(for: timeOptions)
+                let busy = await checkGoogleCalendarConflicts(for: timeOptions, window: window)
                 guard account == accountId, generation == connectionGeneration, !Task.isCancelled else { return .none }
                 sources.append((.googleCalendar, busy))
             }
-            return CalendarCheckResult(optionIds: Set(timeOptions.map(\.id)), sources: sources)
+            return CalendarCheckResult(optionIds: Set(timeOptions.map(\.id)), sources: sources, window: window)
         }
     }
 
     /// Busy options from every device calendar, or nil when calendar access is missing.
-    private func checkAppleCalendarConflicts(for timeOptions: [PollTimeOption], pollTimeZone: String?) async -> Set<UUID>? {
+    private func checkAppleCalendarConflicts(
+        for timeOptions: [PollTimeOption], pollTimeZone: String?, window: ConflictWindow
+    ) async -> Set<UUID>? {
         updateAuthorizationStatus()
         guard authorizationStatus == .fullAccess else {
             await setAppleCalendarEnabled(false)
@@ -283,7 +288,8 @@ public final class CalendarService: CalendarServiceProtocol {
         )
         let deviceZone = TimeZone.current
         let periods = eventStore.events(matching: predicate).compactMap { busyPeriod(of: $0, in: deviceZone) }
-        return DeviceBusyPeriod.busyOptionIds(timeOptions, pollTimeZone: pollTimeZone, periods: periods, deviceZone: deviceZone)
+        return DeviceBusyPeriod.busyOptionIds(
+            timeOptions, pollTimeZone: pollTimeZone, periods: periods, deviceZone: deviceZone, window: window)
     }
 
     private func busyPeriod(of event: EKEvent, in deviceZone: TimeZone) -> DeviceBusyPeriod? {
@@ -300,26 +306,19 @@ public final class CalendarService: CalendarServiceProtocol {
     }
 
     /// Busy options from the Google primary calendar, or nil when it could not be checked.
-    private func checkGoogleCalendarConflicts(for timeOptions: [PollTimeOption]) async -> Set<UUID>? {
+    private func checkGoogleCalendarConflicts(for timeOptions: [PollTimeOption], window: ConflictWindow) async -> Set<UUID>? {
         guard let userId = accountId else { return nil }
         let generation = connectionGeneration
         do {
             googleCalendarLoading = true
             defer { if generation == connectionGeneration { googleCalendarLoading = false } }
 
-            let timeOptionsArray = timeOptions.map { option in
-                [
-                    "id": option.id.uuidString,
-                    "start_time": ISO8601DateFormatter().string(from: option.startTime),
-                    "end_time": ISO8601DateFormatter().string(from: option.endTime),
-                ]
-            }
             let response: GoogleCalendarConflictResponse =
                 try await client
                 .functions
                 .invoke(
                     "check-calendar-conflicts",
-                    options: FunctionInvokeOptions(body: ["timeOptions": timeOptionsArray])
+                    options: FunctionInvokeOptions(body: GoogleCalendarConflictRequest(timeOptions, window: window))
                 )
 
             guard accountId == userId, generation == connectionGeneration, !Task.isCancelled else { return nil }
@@ -335,7 +334,9 @@ public final class CalendarService: CalendarServiceProtocol {
     /// The device calendar events that make one option busy (Apple Calendar only).
     ///
     /// Google FreeBusy reports no event details, so Google conflicts have none to list.
-    public func deviceConflicts(for option: PollTimeOption, pollTimeZone: String?) async -> [CalendarConflict] {
+    public func deviceConflicts(
+        for option: PollTimeOption, pollTimeZone: String?, window: ConflictWindow
+    ) async -> [CalendarConflict] {
         guard appleCalendarEnabled else { return [] }
         updateAuthorizationStatus()
         guard authorizationStatus == .fullAccess else { return [] }
@@ -351,7 +352,7 @@ public final class CalendarService: CalendarServiceProtocol {
         return eventStore.events(matching: predicate)
             .filter { event in
                 busyPeriod(of: event, in: deviceZone)?
-                    .overlaps(option, pollTimeZone: pollTimeZone, deviceZone: deviceZone) ?? false
+                    .overlaps(option, pollTimeZone: pollTimeZone, deviceZone: deviceZone, window: window) ?? false
             }
             .map { event in
                 CalendarConflict(
@@ -437,6 +438,39 @@ private struct CalendarConnectionStatus: Decodable {
 
 private struct CalendarAuthorizationStart: Decodable {
     let authorizationURL: String
+}
+
+/// The `check-calendar-conflicts` body. No window sends no field, so a backend that predates it
+/// still answers the overlap-only check; all-day options are marked so they are never widened.
+struct GoogleCalendarConflictRequest: Encodable {
+    struct Option: Encodable {
+        let id: String
+        let startTime: String
+        let endTime: String
+        let allDay: Bool?
+
+        enum CodingKeys: String, CodingKey {
+            case id
+            case startTime = "start_time"
+            case endTime = "end_time"
+            case allDay = "all_day"
+        }
+    }
+
+    let timeOptions: [Option]
+    let conflictWindowMinutes: Int?
+
+    init(_ options: [PollTimeOption], window: ConflictWindow) {
+        let formatter = ISO8601DateFormatter()
+        timeOptions = options.map { option in
+            Option(
+                id: option.id.uuidString,
+                startTime: formatter.string(from: option.startTime),
+                endTime: formatter.string(from: option.endTime),
+                allDay: option.isAllDay ? true : nil)
+        }
+        conflictWindowMinutes = window == .none ? nil : window.minutes
+    }
 }
 
 private struct GoogleCalendarConflictResponse: Decodable {

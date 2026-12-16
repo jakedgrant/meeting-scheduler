@@ -492,6 +492,40 @@ final class PollDetailModelTests: XCTestCase {
         XCTAssertEqual(conflicts, [conflict])
     }
 
+    func testCalendarChecksUseTheProfileConflictWindow() async {
+        let fixture = fixture()
+        fixture.auth.profile = Profile(id: account, email: "a@example.test", conflictWindow: .thirtyMinutes)
+        fixture.calendar.conflictChecker = { options, _ in
+            CalendarCheckResult(
+                optionIds: Set(options.map(\.id)), sources: [(.appleCalendar, [options[0].id])], window: .thirtyMinutes)
+        }
+
+        await fixture.model.load()
+        _ = await fixture.model.calendarConflicts(for: fixture.options[0])
+
+        // The check, the conflict line's events and the conflict sheet's events all use it.
+        XCTAssertEqual(fixture.calendar.requestedWindows, [.thirtyMinutes, .thirtyMinutes, .thirtyMinutes])
+        XCTAssertEqual(fixture.model.calendarCheck.window, .thirtyMinutes)
+    }
+
+    func testAWindowChangedDuringACheckIsCheckedAgain() async {
+        let fixture = fixture()
+        let auth = fixture.auth
+        let account = account
+        fixture.calendar.conflictChecker = { options, _ in
+            // Another device's change arrives while the first check is out; the view's request for it
+            // is dropped because a check is already running.
+            if auth.profile?.conflictWindow != .oneHour {
+                auth.profile = Profile(id: account, email: "a@example.test", conflictWindow: .oneHour)
+            }
+            return CalendarCheckResult(optionIds: Set(options.map(\.id)), sources: [(.googleCalendar, [])])
+        }
+
+        await fixture.model.load()
+
+        XCTAssertEqual(fixture.calendar.requestedWindows, [.none, .oneHour])
+    }
+
     func testBusyDeviceOptionsLoadTheirEventsForTheConflictLine() async {
         let fixture = fixture()
         let conflict = CalendarConflict(

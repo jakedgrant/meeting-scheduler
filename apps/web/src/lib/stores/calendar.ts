@@ -3,6 +3,7 @@ import { supabase, type PollTimeOption } from '$lib/supabase'
 import { session } from './auth'
 import { browser } from '$app/environment'
 import { captureSession, sessionIdentity } from '$lib/session-scope'
+import type { ConflictWindowMinutes } from '$lib/conflict-window'
 
 export const calendarEnabled = writable(false)
 export const calendarLoading = writable(false)
@@ -159,15 +160,21 @@ export async function disableCalendarIntegration() {
   }
 }
 
-export async function checkCalendarConflicts(timeOptions: PollTimeOption[]) {
+/**
+ * Checks the options against the primary Google Calendar. windowMinutes widens
+ * timed options; all-day options are dates and are never widened.
+ */
+export async function checkCalendarConflicts(timeOptions: PollTimeOption[], windowMinutes: ConflictWindowMinutes = 0) {
   if (!timeOptions.length) { conflictRequest++; conflictOptions = ''; clearConflictResults(); return }
   if (connectionMutation) return
   if (!get(session)?.user) return
   const current = generation
   const scope = captureSession()
   const request = ++conflictRequest
-  const optionsKey = JSON.stringify(timeOptions.map(({ id, start_time, end_time }) =>
-    ({ id, start_time, end_time })).sort((a, b) => a.id.localeCompare(b.id)))
+  const options = timeOptions.map(({ id, start_time, end_time, is_all_day }) =>
+    ({ id, start_time, end_time, ...(is_all_day ? { all_day: true } : {}) }))
+  // A different window answers a different question, so its results start over too.
+  const optionsKey = JSON.stringify([windowMinutes, [...options].sort((a, b) => a.id.localeCompare(b.id))])
   if (conflictOptions !== optionsKey) {
     conflictOptions = optionsKey
     clearConflictResults()
@@ -175,8 +182,10 @@ export async function checkCalendarConflicts(timeOptions: PollTimeOption[]) {
   calendarLoading.set(true)
   calendarStatusError.set(null)
   try {
+    // No window sends no field, so a backend that predates it still answers the overlap-only check.
     const { data, error } = await supabase.functions.invoke('check-calendar-conflicts', { signal: scope.signal, body: {
-      timeOptions: timeOptions.map(({ id, start_time, end_time }) => ({ id, start_time, end_time }))
+      timeOptions: options,
+      ...(windowMinutes ? { conflictWindowMinutes: windowMinutes } : {})
     } })
     if (generation !== current || request !== conflictRequest) return
     // An unrecognized coverage cannot be labelled honestly, so it counts as unchecked.

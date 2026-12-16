@@ -441,7 +441,15 @@ export class CalendarService {
     }
   }
 
-  async conflicts(identity: Identity, options: TimeOption[]) {
+  /**
+   * The options a primary-calendar busy interval falls on, or within
+   * windowMinutes before or after. All-day options are never widened.
+   */
+  async conflicts(
+    identity: Identity,
+    options: TimeOption[],
+    windowMinutes: ConflictWindowMinutes = 0,
+  ) {
     const admission = await this.repository.call<CheckAdmission>(
       "admit_check",
       identity.userId,
@@ -455,7 +463,7 @@ export class CalendarService {
       );
     }
     try {
-      return await this.checkConflicts(identity, options);
+      return await this.checkConflicts(identity, options, windowMinutes);
     } finally {
       // The lease expires by itself, so this must not replace the check's result.
       await this.repository.call("finish_check", identity.userId, {
@@ -468,13 +476,16 @@ export class CalendarService {
     }
   }
 
-  private async checkConflicts(identity: Identity, options: TimeOption[]) {
-    const start = new Date(
-      Math.min(...options.map((option) => Date.parse(option.start_time))),
-    ).toISOString();
-    const end = new Date(
-      Math.max(...options.map((option) => Date.parse(option.end_time))),
-    ).toISOString();
+  private async checkConflicts(
+    identity: Identity,
+    options: TimeOption[],
+    windowMinutes: ConflictWindowMinutes,
+  ) {
+    const windows = options.map((option) => widened(option, windowMinutes));
+    const start = new Date(Math.min(...windows.map((window) => window.start)))
+      .toISOString();
+    const end = new Date(Math.max(...windows.map((window) => window.end)))
+      .toISOString();
     let access = await this.access(identity.userId);
     let busy;
     try {
@@ -522,10 +533,10 @@ export class CalendarService {
     return {
       success: true,
       coverage: "primary",
-      conflictingIds: options.filter((option) =>
+      conflictingIds: options.filter((_, index) =>
         busy.some((interval) =>
-          Date.parse(interval.start) < Date.parse(option.end_time) &&
-          Date.parse(interval.end) > Date.parse(option.start_time)
+          Date.parse(interval.start) < windows[index].end &&
+          Date.parse(interval.end) > windows[index].start
         )
       )
         .map((option) => option.id),
@@ -533,7 +544,51 @@ export class CalendarService {
   }
 }
 
-export function parseOptions(value: unknown): TimeOption[] {
+/** The conflict windows every client offers, 15-minute steps up to 3 hours, matching the profiles column check. */
+export const CONFLICT_WINDOW_MINUTES = [
+  0,
+  15,
+  30,
+  45,
+  60,
+  75,
+  90,
+  105,
+  120,
+  135,
+  150,
+  165,
+  180,
+] as const;
+export type ConflictWindowMinutes = typeof CONFLICT_WINDOW_MINUTES[number];
+
+/** A missing window is 0, so clients that predate it keep the overlap-only rule. */
+export function parseConflictWindow(value: unknown): ConflictWindowMinutes {
+  if (value === undefined) return 0;
+  const window = CONFLICT_WINDOW_MINUTES.find((minutes) => minutes === value);
+  if (window === undefined) {
+    throw new CalendarError(
+      "invalid_conflict_window",
+      400,
+      "Unsupported conflict window.",
+    );
+  }
+  return window;
+}
+
+/** The instants an option conflicts across: its interval, widened unless it is all-day. */
+function widened(option: TimeOption, windowMinutes: ConflictWindowMinutes) {
+  const padding = option.all_day ? 0 : windowMinutes * 60000;
+  return {
+    start: Date.parse(option.start_time) - padding,
+    end: Date.parse(option.end_time) + padding,
+  };
+}
+
+export function parseOptions(
+  value: unknown,
+  windowMinutes: ConflictWindowMinutes = 0,
+): TimeOption[] {
   if (!Array.isArray(value) || value.length === 0 || value.length > 200) {
     throw new CalendarError(
       "invalid_options",
@@ -549,12 +604,13 @@ export function parseOptions(value: unknown): TimeOption[] {
       typeof option.start_time !== "string" ||
       typeof option.end_time !== "string" ||
       !/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/.test(option.start_time) ||
-      !/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/.test(option.end_time)
+      !/^\d{4}-\d\d-\d\dT.+(?:Z|[+-]\d\d:\d\d)$/.test(option.end_time) ||
+      (option.all_day !== undefined && typeof option.all_day !== "boolean")
     ) {
       throw new CalendarError(
         "invalid_options",
         400,
-        "Time options must have unique IDs and zoned timestamps.",
+        "Time options must have unique IDs, zoned timestamps and a boolean all_day.",
       );
     }
     const start = Date.parse(option.start_time),
@@ -574,12 +630,16 @@ export function parseOptions(value: unknown): TimeOption[] {
       id: option.id,
       start_time: option.start_time,
       end_time: option.end_time,
+      ...(option.all_day === true ? { all_day: true as const } : {}),
     };
   });
-  const dates = options.flatMap(
-    (option) => [Date.parse(option.start_time), Date.parse(option.end_time)],
-  );
-  if (Math.max(...dates) - Math.min(...dates) > 93 * 86400000) {
+  // The bound covers the widened span, which is what FreeBusy is asked for.
+  const windows = options.map((option) => widened(option, windowMinutes));
+  if (
+    Math.max(...windows.map((window) => window.end)) -
+        Math.min(...windows.map((window) => window.start)) >
+      93 * 86400000
+  ) {
     throw new CalendarError(
       "invalid_options",
       400,

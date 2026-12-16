@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meetingscheduler.android.FailureLog
+import com.meetingscheduler.android.models.ConflictWindow
 import com.meetingscheduler.android.models.DisplayNameInput
 import com.meetingscheduler.android.models.OnboardingStatus
 import com.meetingscheduler.android.models.Profile
@@ -286,15 +287,19 @@ class AuthService(
 
     // MARK: - Profile Updates
 
-    override suspend fun updateProfile(displayName: String?, avatarUrl: String?, timezone: String?) {
-        val userId = currentUser?.id ?: throw AuthError.NotAuthenticated
-        val generation = identityGeneration
-
-        val updates = buildJsonObject {
+    override suspend fun updateProfile(displayName: String?, avatarUrl: String?, timezone: String?) =
+        writeProfile(buildJsonObject {
             displayName?.let { put("display_name", it) }
             avatarUrl?.let { put("avatar_url", it) }
             timezone?.let { put("timezone", it) }
-        }
+        })
+
+    override suspend fun updateConflictWindow(window: ConflictWindow) =
+        writeProfile(buildJsonObject { put("conflict_window_minutes", window.minutes) })
+
+    private suspend fun writeProfile(updates: kotlinx.serialization.json.JsonObject) {
+        val userId = currentUser?.id ?: throw AuthError.NotAuthenticated
+        val generation = identityGeneration
 
         val credential = currentSession?.accessToken ?: throw AuthError.NotAuthenticated
         try {
