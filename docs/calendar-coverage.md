@@ -1,6 +1,6 @@
 # Calendar coverage (F16)
 
-A calendar check suggests which poll options clash with the viewer's own calendars. It is advisory: it marks busy options as unavailable in the unsaved editor and never saves anything. This contract defines what counts as busy, what each source covers, and what the poll screen shows when a source cannot be checked. Web, iOS and Android follow the same rules.
+A calendar check shows which poll options clash with the viewer's own calendars. It is information only: it never answers an option for the participant and never saves anything. This contract defines what counts as busy, what each source covers, and what the poll screen shows when a source cannot be checked. Web, iOS and Android follow the same rules.
 
 The owner chose these policies on October 30, 2026:
 
@@ -59,7 +59,7 @@ The window is stored in `profiles.conflict_window_minutes` (migration [`20261216
 | iOS | Settings, Calendar Integration, **Conflict window** | When picked |
 | Android | Settings, Calendar Integration, **Conflict window** | When picked |
 
-A running client sees a change made on another device the next time it loads the profile. The poll screen checks again when the window changes; a change that arrives during a check is checked as soon as that check finishes. After a check, the caption names the window when the poll has timed options ("…, including events within 1 hour."). Narrowing the window doesn't withdraw the unavailable suggestions an earlier, wider check already made in the unsaved editor, just as a deleted event doesn't.
+A running client sees a change made on another device the next time it loads the profile. The poll screen checks again when the window changes; a change that arrives during a check is checked as soon as that check finishes. After a check, the caption names the window when the poll has timed options ("…, including events within 1 hour.").
 
 ## Results
 
@@ -67,9 +67,11 @@ Each check returns, per source, either the set of busy option IDs or "could not 
 
 | Option state | Rule | Shown as |
 | --- | --- | --- |
-| Busy | Any checked source reports it. | "Busy" badge; suggested as unavailable if the viewer has no response for it yet. |
-| Couldn't check | Not busy, and at least one enabled source failed. | "Couldn't check" badge; the response is left unchanged. |
-| Free | Not busy, and every enabled source was checked. | No badge. |
+| Busy | Any checked source reports it. | "Busy" badge; on a swipe card, "N conflicts on your calendar" with one row per clash. The response is left unchanged. |
+| Couldn't check | Not busy, and at least one enabled source failed. | "Couldn't check" badge; on a swipe card, "Couldn't check your calendar". |
+| Free | Not busy, and every enabled source was checked. | No badge; on a swipe card, "You're free · Nothing on your calendars then". |
+
+A swipe card shows a shimmer while the check runs and no calendar section at all when the viewer has no calendar connected. A device event row names the event and "Apple Calendar · 6–7 PM" (iOS) or its calendar and time (Android); a Google row says "Busy" and "Google Calendar · " followed by the busy interval FreeBusy reported, because FreeBusy returns no event details. With a conflict window, that interval can fall outside the option's own time.
 
 A failed source covers no options, so when any source fails, every option that isn't busy is marked "Couldn't check". The banner names the failed sources ("Google Calendar (primary calendar) couldn't be checked…") with a **Retry calendar check** action. After a check with no failures, a caption names what was read, for example "Checked Apple Calendar and Google Calendar (primary calendar)."
 
@@ -104,8 +106,15 @@ A request lists the options and, when the account has one, the window:
 A successful response is:
 
 ```json
-{ "success": true, "coverage": "primary", "conflictingIds": ["option-id"] }
+{
+  "success": true,
+  "coverage": "primary",
+  "conflictingIds": ["option-id"],
+  "busyByOption": { "option-id": [{ "start": "2026-11-02T15:30:00Z", "end": "2026-11-02T16:30:00Z" }] }
+}
 ```
+
+`busyByOption` lists the busy intervals behind each conflicting option, earliest first, for the swipe cards' Google rows. Clients treat it as optional: against a backend that predates it, a Google row shows "Google Calendar" without a time.
 
 Anything the backend cannot fully check is an error response, never a success with an empty list. `supabase/functions/_shared/calendar/calendar_test.ts` covers provider and per-calendar failures and asserts the `coverage` value.
 

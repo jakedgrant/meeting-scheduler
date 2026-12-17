@@ -19,7 +19,13 @@
     "on-maybe": { "light": "#1C2321", "dark": "#1C2321", "use": "Icons and text on maybe" },
     "no": { "light": "#C9CDCA", "dark": "#4A5350", "use": "No answers" },
     "on-no": { "light": "#1C2321", "dark": "#EEF0EC", "use": "Icons and text on no" },
+    "maybe-ink": { "light": "#9A5B0B", "dark": "#F2A65A", "use": "Maybe text and outlines on card backgrounds" },
+    "unavailable": { "light": "#7D8682", "dark": "#6E7773", "use": "Unavailable swipe tint" },
+    "unavailable-ink": { "light": "#5C6662", "dark": "#C3CAC6", "use": "Unavailable text and outlines on card backgrounds" },
+    "yes-tint": { "light": "#E4ECFB", "dark": "#1E2A44", "use": "Available answer pills" },
+    "maybe-tint": { "light": "#FCEBD5", "dark": "#3A2E14", "use": "Maybe answer pills" },
     "warn-bg": { "light": "#FFF1D6", "dark": "#3A2E14", "use": "Warning banners" },
+    "warn-ink": { "light": "#7A5200", "dark": "#F4C46A", "use": "Text on warning banners, such as calendar conflicts" },
     "danger": { "light": "#B3261E", "dark": "#F2B8B5", "use": "Errors and destructive actions" },
     "on-danger": { "light": "#FFFFFF", "dark": "#15191A", "use": "Text on danger" },
     "danger-bg": { "light": "#FCE8E6", "dark": "#3B1F1D", "use": "Error banners" }

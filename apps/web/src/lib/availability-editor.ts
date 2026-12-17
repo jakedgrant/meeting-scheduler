@@ -49,10 +49,7 @@ function draftFrom(snapshot: AvailabilitySnapshot) {
 
 function saveError(error: unknown): { message: string; conflict: boolean } {
 	const failure = error as { code?: string; message?: string }
-	if (failure?.code === 'PT409') return {
-		message: 'Your responses changed on another device. Your draft is kept. Reload the saved version before choosing to save your draft again.',
-		conflict: true
-	}
+	if (failure?.code === 'PT409') return { message: CHANGED_ELSEWHERE, conflict: true }
 	if (failure?.code === '42501' && failure.message === 'Guest access denied') return {
 		message: 'Your guest access is no longer valid. Your draft is kept; join again to continue.', conflict: false
 	}
@@ -65,6 +62,21 @@ function saveError(error: unknown): { message: string; conflict: boolean } {
 	return { message: 'We could not confirm your save. Your draft is kept. Retry to confirm it safely.', conflict: false }
 }
 
+const CHANGED_ELSEWHERE = 'Your answers changed on another device. Your changes are kept on this device.'
+
+function sameDraft(value: Pick<EditorState, 'responses' | 'comment'>, save: AvailabilitySave) {
+	const entries = Object.values(value.responses)
+	return entries.length === save.responses.length
+		&& save.responses.every(entry => value.responses[entry.time_option_id]?.status === entry.status
+			&& value.responses[entry.time_option_id]?.note === entry.note)
+		&& (value.comment.trim() || null) === save.comment
+}
+
+// The draft stays on the device (spec: localStorage on web) until a save succeeds or it is discarded.
+function deviceStorage(): Storage | null {
+	try { return typeof localStorage === 'undefined' ? null : localStorage } catch { return null }
+}
+
 // Account/poll/participant ownership survives screen recreation and account switches.
 // A saved operation retains its exact request UUID and expected version for replay.
 const recovery = new Map<string, string>()
@@ -75,7 +87,23 @@ const emptyState = (): EditorState => ({
 })
 function forgetRecovery(key: string) {
 	recovery.delete(key)
-	try { if (typeof sessionStorage !== 'undefined') sessionStorage.removeItem(key) } catch { /* Save is authoritative. */ }
+	try { deviceStorage()?.removeItem(key) } catch { /* Save is authoritative. */ }
+}
+
+/**
+ * After an explicit sign-out: drops the account's kept drafts and card orders, comments included,
+ * so the next person on this browser can't read them. Run after the editor's owner changes, since
+ * changing owner writes the current draft one last time.
+ */
+export function forgetDeviceDrafts(owner: string) {
+	const prefixes = [`meeting-scheduler:availability:${owner}:`, `meeting-scheduler:swipe-stack:${owner}:`]
+	for (const key of [...recovery.keys()]) if (prefixes.some(prefix => key.startsWith(prefix))) recovery.delete(key)
+	try {
+		const storage = deviceStorage()
+		if (!storage) return
+		const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index))
+		for (const key of keys) if (key && prefixes.some(prefix => key.startsWith(prefix))) storage.removeItem(key)
+	} catch { /* Nothing kept to remove. */ }
 }
 
 /** Shared by the poll page and its in-process integration tests. */
@@ -93,7 +121,7 @@ export function createAvailabilityEditor(commands: {
 		const key = recoveryKey(owner, value.snapshot)
 		const raw = JSON.stringify({ state: { ...value, saving: false }, pending })
 		recovery.set(key, raw)
-		try { if (typeof sessionStorage !== 'undefined') sessionStorage.setItem(key, raw) } catch { /* In-memory recovery still works. */ }
+		try { deviceStorage()?.setItem(key, raw) } catch { /* In-memory recovery still works. */ }
 	}
 	function clearRecovery(snapshot: AvailabilitySnapshot) {
 		if (owner) forgetRecovery(recoveryKey(owner, snapshot))
@@ -119,7 +147,7 @@ export function createAvailabilityEditor(commands: {
 		if (owner && snapshot) {
 			const key = recoveryKey(owner, snapshot)
 			try {
-				const raw = recovery.get(key) ?? (typeof sessionStorage === 'undefined' ? null : sessionStorage.getItem(key))
+				const raw = recovery.get(key) ?? deviceStorage()?.getItem(key) ?? null
 				if (raw) {
 					const saved = JSON.parse(raw)
 					if (sameIdentity(saved.state?.snapshot, snapshot) && typeof saved.state.comment === 'string'
@@ -127,7 +155,12 @@ export function createAvailabilityEditor(commands: {
 						&& (!saved.pending || (saved.pending.pollId === snapshot.poll_id && saved.pending.participantId === snapshot.participant_id
 							&& typeof saved.pending.requestId === 'string' && Number.isSafeInteger(saved.pending.expectedVersion)))) {
 						pending = saved.pending
-						state.set({ ...saved.state, saving: false, saved: false })
+						// A draft based on an older saved version than the one now loaded is a change
+						// from another device. An unanswered save keeps its version: retrying it replays.
+						const stale = !pending && saved.state.snapshot.version !== snapshot.version
+						state.set(stale
+							? { ...saved.state, snapshot, saving: false, saved: false, conflict: true, error: CHANGED_ELSEWHERE }
+							: { ...saved.state, saving: false, saved: false })
 						return
 					}
 				}
@@ -139,9 +172,9 @@ export function createAvailabilityEditor(commands: {
 		})
 	}
 
+	// Edits stay allowed during a save: they remain a draft for the next one.
 	function edit(update: Partial<Pick<EditorState, 'responses' | 'comment'>>) {
 		const current = get(state)
-		if (current.saving) return
 		const next = { ...current, ...update }
 		const sameResponses = Object.keys(current.responses).length === Object.keys(next.responses).length
 			&& Object.entries(current.responses).every(([id, entry]) =>
@@ -154,13 +187,10 @@ export function createAvailabilityEditor(commands: {
 		remember()
 	}
 
-	async function save() {
+	/** The save the current draft makes, kept so a retry or a save sent while leaving reuses its request ID. */
+	function pendingSave(): AvailabilitySave | null {
 		const current = get(state)
-		if (!current.snapshot || current.saving || current.conflict) return
-		if (current.comment.length > 500) {
-			state.update(value => ({ ...value, error: 'Comment must be 500 characters or fewer.' }))
-			return
-		}
+		if (!current.snapshot || current.conflict || current.comment.length > 500) return null
 		pending ??= {
 			pollId: current.snapshot.poll_id, participantId: current.snapshot.participant_id,
 			requestId: crypto.randomUUID(), expectedVersion: current.snapshot.version,
@@ -168,47 +198,89 @@ export function createAvailabilityEditor(commands: {
 			comment: current.comment.trim() || null
 		}
 		remember()
-		const operation = pending
+		return pending
+	}
+
+	/** Returns whether the save succeeded. */
+	async function save(): Promise<boolean> {
+		const current = get(state)
+		if (!current.snapshot || current.saving || current.conflict) return false
+		if (current.comment.length > 500) {
+			state.update(value => ({ ...value, error: 'Comment must be 500 characters or fewer.' }))
+			return false
+		}
+		const operation = pendingSave()
+		if (!operation) return false
 		const started = generation
 		state.update(value => ({ ...value, saving: true, error: null, saved: false }))
 		try {
 			const snapshot = await commands.save(operation)
-			if (started !== generation) return
-			clearRecovery(snapshot)
+			if (started !== generation) return false
 			pending = null
-			state.set({ snapshot, ...draftFrom(snapshot), dirty: false, saving: false, error: null, conflict: false, saved: true })
+			const latest = get(state)
+			if (sameDraft(latest, operation)) {
+				clearRecovery(snapshot)
+				state.set({ snapshot, ...draftFrom(snapshot), dirty: false, saving: false, error: null, conflict: false, saved: true })
+			} else {
+				// An edit made while the save was in flight stays a draft on top of the new version.
+				state.set({ ...latest, snapshot, dirty: true, saving: false, error: null, conflict: false, saved: true })
+				remember()
+			}
+			return true
 		} catch (error) {
-			if (started !== generation) return
+			if (started !== generation) return false
 			const failure = saveError(error)
 			state.update(value => ({ ...value, saving: false, error: failure.message, conflict: failure.conflict }))
 			remember()
+			return false
 		}
 	}
 
 	// Explicitly preserve the draft, adopt the latest version, then let the user
 	// decide to overwrite it. A conflict must never silently become last-write-wins.
-	async function reloadAfterConflict() {
+	// Returns the latest snapshot, or null when it could not be read.
+	async function reloadAfterConflict(): Promise<AvailabilitySnapshot | null> {
 		const current = get(state)
-		if (!current.snapshot || current.saving) return
+		if (!current.snapshot || current.saving) return null
 		const started = generation
 		state.update(value => ({ ...value, saving: true }))
 		try {
 			const snapshot = await commands.load(current.snapshot.poll_id, current.snapshot.participant_id)
-			if (started !== generation) return
+			if (started !== generation) return null
 			pending = null
 			state.update(value => ({
 				...value, snapshot, saving: false, conflict: false,
 				error: 'The latest saved version is loaded. Your draft is kept. Save your draft to replace the saved responses.'
 			}))
 			remember()
+			return snapshot
 		} catch (error) {
-			if (started !== generation) return
+			if (started !== generation) return null
 			state.update(value => ({ ...value, saving: false, error: 'Could not reload the saved version. Your draft is kept. Please retry.' }))
+			return null
 		}
 	}
 
+	/** Back to the saved response: the draft, its pending save and its stored copy go. */
+	function revert() {
+		const { snapshot } = get(state)
+		if (!snapshot || get(state).saving) return
+		clearRecovery(snapshot)
+		pending = null
+		state.set({ snapshot, ...draftFrom(snapshot), dirty: false, saving: false, error: null, conflict: false, saved: false })
+	}
+
 	return {
-		subscribe: state.subscribe, initialize, setOwner, save, reloadAfterConflict,
+		subscribe: state.subscribe, initialize, setOwner, save, reloadAfterConflict, revert, pendingSave,
+		/** After a change on another device: adopt the latest version, then save this device's draft over it. */
+		async keepMine() {
+			if (await reloadAfterConflict()) return save()
+			return false
+		},
+		/** After a change on another device: drop this device's draft for the latest version. */
+		async useLatest() {
+			if (await reloadAfterConflict()) revert()
+		},
 		invalidate() { remember(); generation++; state.update(value => ({ ...value, saving: false })) },
 		/**
 		 * Captures the current draft's recovery key before a leave. The returned function
@@ -232,6 +304,10 @@ export function createAvailabilityEditor(commands: {
 				time_option_id: timeOptionId, status, note: get(state).responses[timeOptionId]?.note ?? null
 			} }
 		}),
+		clearResponse: (timeOptionId: string) => {
+			const { [timeOptionId]: _removed, ...responses } = get(state).responses
+			edit({ responses })
+		},
 		setComment: (comment: string) => edit({ comment })
 	}
 }

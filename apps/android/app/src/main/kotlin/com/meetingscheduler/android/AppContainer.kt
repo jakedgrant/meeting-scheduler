@@ -89,6 +89,7 @@ class AppContainer(
     val pollScreens = PollScreenEnvironment(
         clock = clock,
         creationStore = { accountId -> SharedPreferencesCreationStore(creationPreferences, accountId) },
+        leaveSaves = com.meetingscheduler.android.services.LeaveSaveCenter(applicationScope),
     )
 
     init {

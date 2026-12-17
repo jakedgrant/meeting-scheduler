@@ -530,16 +530,25 @@ export class CalendarService {
         "Calendar connection changed. Try again.",
       );
     }
+    // Each option's busy intervals, as free/busy reports them: times only, never event details.
+    const busyByOption: Record<string, { start: string; end: string }[]> = {};
+    options.forEach((option, index) => {
+      const overlapping = busy.filter((interval) =>
+        Date.parse(interval.start) < windows[index].end &&
+        Date.parse(interval.end) > windows[index].start
+      );
+      if (overlapping.length) {
+        busyByOption[option.id] = overlapping
+          .map(({ start, end }) => ({ start, end }))
+          .sort((a, b) => Date.parse(a.start) - Date.parse(b.start));
+      }
+    });
     return {
       success: true,
       coverage: "primary",
-      conflictingIds: options.filter((_, index) =>
-        busy.some((interval) =>
-          Date.parse(interval.start) < windows[index].end &&
-          Date.parse(interval.end) > windows[index].start
-        )
-      )
+      conflictingIds: options.filter((option) => option.id in busyByOption)
         .map((option) => option.id),
+      busyByOption,
     };
   }
 }

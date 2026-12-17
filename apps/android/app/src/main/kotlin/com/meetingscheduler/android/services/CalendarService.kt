@@ -18,6 +18,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.preferencesDataStore
+import com.meetingscheduler.android.models.BusyInterval
 import com.meetingscheduler.android.models.CalendarCheck
 import com.meetingscheduler.android.models.CalendarConflict
 import com.meetingscheduler.android.models.ConflictWindow
@@ -76,6 +77,7 @@ class CalendarService(
         private set
     override var googleCalendarEnabled by mutableStateOf(false)
         private set
+    override val isCalendarConnected: Boolean get() = appleCalendarEnabled || googleCalendarEnabled
     override var googleCalendarLoading by mutableStateOf(false)
         private set
 
@@ -270,6 +272,7 @@ class CalendarService(
             deviceEvents = events.orEmpty()
             sources += CalendarSource.APPLE_CALENDAR to events?.keys
         }
+        var googleBusy = emptyMap<String, List<BusyInterval>>()
         if (googleCalendarEnabled) {
             val busy = try {
                 val response = invokeOwned("check-calendar-conflicts", conflictRequest(options, window), owner.credential)
@@ -277,6 +280,7 @@ class CalendarService(
                 val result = json.decodeFromString<ConflictResponse>(response.bodyAsText())
                 // An unrecognized coverage cannot be labelled honestly, so it counts as unchecked.
                 if (!result.success || result.coverage != "primary") throw IllegalStateException("Calendar coverage unknown")
+                googleBusy = result.intervals()
                 result.conflictingIds.toSet()
             } catch (error: CancellationException) {
                 throw error
@@ -286,7 +290,9 @@ class CalendarService(
             if (!isCurrent(owner)) return CalendarCheck.NONE
             sources += CalendarSource.GOOGLE_CALENDAR to busy
         }
-        return CalendarCheck.combine(options.map { it.id }.toSet(), sources, window).copy(events = deviceEvents)
+        val ids = options.map { it.id }.toSet()
+        return CalendarCheck.combine(ids, sources, window)
+            .copy(events = deviceEvents, googleBusy = googleBusy.filterKeys { it in ids })
     }
 
     /** One Instances query (recurrences expanded) across every device calendar: the events behind each busy option. */
@@ -358,4 +364,22 @@ internal fun conflictRequest(options: List<PollTimeOption>, window: ConflictWind
 }
 
 @Serializable
-private data class ConflictResponse(val success: Boolean, val coverage: String, val conflictingIds: List<String>)
+private data class ConflictResponse(
+    val success: Boolean,
+    val coverage: String,
+    val conflictingIds: List<String>,
+    /** The free/busy intervals behind each busy option; absent from older backends. */
+    val busyByOption: Map<String, List<ConflictInterval>> = emptyMap(),
+) {
+    /** The intervals by option, earliest first, skipping any the app can't read. */
+    fun intervals(): Map<String, List<BusyInterval>> = busyByOption.mapValues { (_, values) ->
+        values.mapNotNull { value ->
+            val start = runCatching { Instant.parse(value.start) }.getOrNull() ?: return@mapNotNull null
+            val end = runCatching { Instant.parse(value.end) }.getOrNull() ?: return@mapNotNull null
+            BusyInterval(start, end).takeIf { start <= end }
+        }.sortedBy { it.start }
+    }.filterValues { it.isNotEmpty() }
+}
+
+@Serializable
+private data class ConflictInterval(val start: String, val end: String)

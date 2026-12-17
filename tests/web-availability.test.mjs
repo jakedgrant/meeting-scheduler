@@ -65,7 +65,7 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
   };
   const output = join(directory, 'bundle.mjs');
   await build({
-    stdin: { contents: `export * from '${lib}/stores/polls.ts'; export {createAvailabilityEditor} from '${lib}/availability-editor.ts'; export {createPollPageSession} from '${lib}/poll-page-session.ts'; export {user} from '${lib}/stores/auth.ts'; export {get} from 'svelte/store'; export {render} from 'svelte/server'; export {default as Page} from '${root}/apps/web/src/routes/polls/[id]/+page.svelte'; export {default as ResponsesPage} from '${root}/apps/web/src/routes/polls/[id]/times/[timeOptionId]/+page.svelte';`, resolveDir: join(root, 'apps/web') },
+    stdin: { contents: `export * from '${lib}/stores/polls.ts'; export {createAvailabilityEditor} from '${lib}/availability-editor.ts'; export {createPollPageSession} from '${lib}/poll-page-session.ts'; export {user} from '${lib}/stores/auth.ts'; export {get} from 'svelte/store'; export {render} from 'svelte/server'; export {default as Page} from '${root}/apps/web/src/routes/polls/[id]/+page.svelte'; export {default as ResponsesPage} from '${root}/apps/web/src/routes/polls/[id]/times/[timeOptionId]/+page.svelte'; export {default as ResultsPage} from '${root}/apps/web/src/routes/polls/[id]/results/+page.svelte'; export {default as TimeOptionRow} from '${lib}/components/TimeOptionRow.svelte';`, resolveDir: join(root, 'apps/web') },
     outfile: output, bundle: true, platform: 'node', format: 'esm', tsconfigRaw: {},
     plugins: [{ name: 'offline-fixture', setup(b) {
       b.onResolve({ filter: /^\$lib\// }, args => {
@@ -79,9 +79,9 @@ async function fixture(t, { member = false, disk = storage() } = {}) {
         const reference = `globalThis.${key}`;
         const prefix = `import {writable} from 'svelte/store';`;
         const contents = {
-          'supabase': `export const supabase=${reference}.supabase;`,
-          'stores/auth': `${prefix} export const user=writable(null),profile=writable(null); ${reference}.profile=profile;`,
-          'stores/calendar': `${prefix} export const calendarEnabled=writable(false),calendarConflicts=writable(new Set()),calendarUnchecked=writable(new Set()),calendarCoverage=writable(null),calendarLoading=writable(false),calendarStatusError=writable(null); ${reference}.calendar={calendarEnabled,calendarConflicts,calendarUnchecked,calendarCoverage,calendarStatusError}; export async function checkCalendarConflicts(){}`,
+          'supabase': `export const supabase=${reference}.supabase; export const supabaseRest={url:'https://example.supabase.co',key:'test-public-key'};`,
+          'stores/auth': `${prefix} export const user=writable(null),profile=writable(null),session=writable(null); ${reference}.profile=profile;`,
+          'stores/calendar': `${prefix} export const calendarEnabled=writable(false),calendarConflicts=writable(new Set()),calendarBusy=writable(new Map()),calendarUnchecked=writable(new Set()),calendarCoverage=writable(null),calendarLoading=writable(false),calendarStatusError=writable(null); ${reference}.calendar={calendarEnabled,calendarConflicts,calendarBusy,calendarUnchecked,calendarCoverage,calendarStatusError}; export async function checkCalendarConflicts(){}`,
           'availability-editor': `import {createAvailabilityEditor as real} from '${lib}/availability-editor.ts'; export const createAvailabilityEditor=commands=>${reference}.editor ?? real(commands);`,
           '$app/stores': `${prefix} export const page=writable({params:{id:'${pollId}',timeOptionId:'${optionId}'}});`,
           '$app/navigation': 'export function goto(){} export function beforeNavigate(){}'
@@ -176,11 +176,13 @@ for (const member of [false, true]) {
     assert.equal(actual.get(editor).comment, 'My draft', 'refresh cannot replace dirty draft');
     primePage(editor);
     const failedHtml = actual.render(actual.Page).body;
+    // Every card is answered but nothing is saved: the finished screen offers a retry.
     assert.match(failedHtml, /Your draft is kept/);
-    assert.match(failedHtml, /Retry Save/);
-    assert.doesNotMatch(failedHtml, /Responses saved\./);
+    assert.match(failedHtml, /Couldn't save\. Try again/);
+    assert.match(failedHtml, />Try again</);
+    assert.doesNotMatch(failedHtml, /Your availability is saved/);
     assert.doesNotMatch(failedHtml, /can.t be saved as a guest/);
-    assert.match(failedHtml, /class="response available/);
+    assert.match(failedHtml, /class="pill maybe/);
     primePage(editor);
     await editor.save();
     const saved = actual.get(editor);
@@ -193,7 +195,7 @@ for (const member of [false, true]) {
     assert.equal(Object.hasOwn(firstRequest, 'guest_token'), !member);
     assert.deepEqual(firstRequest.responses, [{ time_option_id: optionId, status: 'maybe', note: null }]);
     primePage(editor);
-    assert.match(actual.render(actual.Page).body, /Responses saved\./);
+    assert.match(actual.render(actual.Page).body, /Your answers are in/);
   });
 
   test(`${identity} version conflict keeps the draft and requires explicit reload and new operation ID`, async t => {
@@ -217,7 +219,10 @@ for (const member of [false, true]) {
     await editor.save();
     assert.equal(requests.length, 1, 'no automatic last-write-wins retry');
     primePage(editor);
-    assert.match(actual.render(actual.Page).body, /Reload saved version and keep my draft/);
+    const conflictHtml = actual.render(actual.Page).body;
+    assert.match(conflictHtml, /Your answers changed on another device/);
+    assert.match(conflictHtml, />Keep mine</);
+    assert.match(conflictHtml, />Use the latest</);
     state.version = snapshot({ version: 7, comment: 'Other device comment', responses: [response('unavailable')] });
     await editor.reloadAfterConflict();
     assert.equal(actual.get(editor).comment, 'Keep this draft');
@@ -348,26 +353,37 @@ test('calendar lines distinguish busy from unchecked options and name what was c
   editor.initialize(snapshot());
   primePage(editor);
   const calendar = state.calendar;
+  // Nothing connected: the card has no calendar section.
+  let html = actual.render(actual.Page).body;
+  assert.match(html, /aria-roledescription="time option"/);
+  assert.doesNotMatch(html, /Your calendar|You're free/);
   calendar.calendarEnabled.set(true);
   calendar.calendarCoverage.set('primary calendar');
-  let html = actual.render(actual.Page).body;
+  html = actual.render(actual.Page).body;
   assert.match(html, /Checked Google Calendar \(primary calendar\)\./);
-  assert.doesNotMatch(html, /Conflicts with|Couldn't check|Retry calendar check/);
+  assert.match(html, /You're free/);
+  assert.doesNotMatch(html, /conflict on your calendar|Couldn't check|Retry calendar check/);
   calendar.calendarCoverage.set(null);
   calendar.calendarUnchecked.set(new Set([optionId]));
   calendar.calendarStatusError.set('Google Calendar couldn\'t be checked.');
   html = actual.render(actual.Page).body;
-  assert.match(html, /Couldn't check/);
+  assert.match(html, /Couldn't check your calendar/);
   assert.match(html, /Retry calendar check/);
   assert.doesNotMatch(html, /Checked Google Calendar/);
+  // Google gives free/busy only, so a conflict is "Busy", never an event's title.
   calendar.calendarConflicts.set(new Set([optionId]));
   html = actual.render(actual.Page).body;
-  assert.match(html, /Conflicts with an event on your Google Calendar/);
-  assert.match(html, /aria-label="Conflict: an event on your Google Calendar"/);
-  assert.doesNotMatch(html, /class="unchecked/);
+  assert.match(html, /1 conflict on your calendar/);
+  assert.match(html, />Busy</);
+  assert.match(html, />Google Calendar</);
+  assert.doesNotMatch(html, /Couldn't check your calendar/);
+  calendar.calendarBusy.set(new Map([[optionId, [{ start: option.start_time, end: option.end_time }]]]));
+  html = actual.render(actual.Page).body;
+  assert.match(html, /Google Calendar · \d/);
+  assert.match(html, /aria-label="[^"]*1 conflict: Busy, Google Calendar · [^"]* to [^"]*\."/);
 });
 
-test('the caption and the conflict dialog name the conflict window for timed options only', async t => {
+test('the caption names the conflict window for timed options only', async t => {
   const { actual, state, primePage } = await fixture(t, { member: true });
   const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
   editor.initialize(snapshot());
@@ -378,44 +394,29 @@ test('the caption and the conflict dialog name the conflict window for timed opt
   state.calendar.calendarConflicts.set(new Set([optionId]));
   let html = actual.render(actual.Page).body;
   assert.match(html, /Checked Google Calendar \(primary calendar\), including events within 1 hour\./);
-  assert.match(html, /busy during this time or within 1 hour of it\./);
   const [option] = actual.get(actual.currentPollTimeOptions);
   actual.currentPollTimeOptions.set([{ ...option, is_all_day: true }]);
   html = actual.render(actual.Page).body;
   assert.match(html, /Checked Google Calendar \(primary calendar\)\./);
-  assert.match(html, /busy during this time\. It doesn/);
   assert.doesNotMatch(html, /within 1 hour/);
 });
 
 test('time option rows show the answer and the tally (time option row spec)', async t => {
-  const { actual, primePage } = await fixture(t, { member: true });
-  const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
-  editor.initialize(snapshot());
-  primePage(editor);
-  // The member said no; another participant left the option blank.
-  actual.currentPollParticipants.update(rows => [...rows,
-    { ...rows[0], id: memberId, user_id: null, anonymous_name: 'Member', comment: null, submitted_at: null },
-    { ...rows[0], id: 'blank-participant', user_id: null, anonymous_name: 'Blank', comment: null, submitted_at: null }]);
-  actual.currentPollResponses.set([
-    { id: 'a', participant_id: participantId, time_option_id: optionId, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' },
-    { id: 'b', participant_id: memberId, time_option_id: optionId, status: 'unavailable', note: null, updated_at: '2026-10-23T00:00:00Z' },
-    // Someone no longer in the roster is not counted.
-    { id: 'c', participant_id: 'departed-participant', time_option_id: optionId, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' }
-  ]);
-  let html = actual.render(actual.Page).body;
+  const { actual } = await fixture(t, { member: true });
+  const props = (overrides = {}) => ({
+    option, pollZone: 'UTC', now: new Date('2026-10-23T00:00:00Z'), calendarStatus: 'free', conflictWindowLabel: null,
+    summary: { available: 1, maybe: 0, unavailable: 1, noResponse: 1 }, showTallies: true, canRespond: false,
+    disabled: true, response: undefined, onrespond() {}, onshowresponses() {}, ...overrides
+  });
+  let html = actual.render(actual.TimeOptionRow, { props: props({ canRespond: true }) }).body;
   assert.match(html, /aria-label="Your response: No response"/);
-  assert.doesNotMatch(html, /aria-pressed="true"/);
-  editor.setResponse(optionId, 'maybe');
-  html = actual.render(actual.Page).body;
-  assert.match(html, /Time options/);
+  html = actual.render(actual.TimeOptionRow, { props: props({ canRespond: true, response: 'maybe' }) }).body;
   assert.match(html, /aria-label="Your response: Maybe"/);
-  assert.match(html, /class="response maybe[^"]* selected[^"]*"[^>]*aria-pressed="true"|aria-pressed="true"[^>]*class="response maybe/);
   assert.match(html, /role="img" aria-label="1 yes, 0 maybe, 1 no, 1 no response"/);
   assert.equal((html.match(/class="segment /g) ?? []).length, 3, 'Empty counts get no segment');
   assert.match(html, /class="segment no_response[^"]*" style="flex-grow: 1;"/);
   // Until everyone's responses load, the bar claims nothing.
-  actual.currentPollResponses.set(null);
-  html = actual.render(actual.Page).body;
+  html = actual.render(actual.TimeOptionRow, { props: props({ summary: null }) }).body;
   assert.match(html, /role="img" aria-label="Loading responses"/);
   assert.match(html, /class="segment empty/);
   assert.doesNotMatch(html, /no response/);
@@ -803,4 +804,99 @@ test('the participants section offers Leave Poll only to participants of an open
   actual.user.set(null); actual.currentPoll.set(poll); actual.currentPollParticipants.set([state.participant]);
   actual.currentGuest.set({ participantId, token: 'ab'.repeat(32) });
   assert.match(actual.render(actual.Page).body, />Leave Poll</);
+});
+
+test('a guest with nothing answered gets the card stack without tabs', async t => {
+  const { actual, primePage } = await fixture(t);
+  const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
+  editor.initialize(snapshot({ responses: [] }));
+  primePage(editor);
+  actual.currentPollTimeOptions.set([option, { ...option, id: secondOption, start_time: '2026-11-02T12:00:00Z', end_time: '2026-11-02T13:30:00Z' }]);
+  const html = actual.render(actual.Page).body;
+  assert.doesNotMatch(html, /role="tablist"/, 'only the host keeps the tabs');
+  assert.match(html, /0 of 2 answered/);
+  assert.match(html, /aria-roledescription="time option"/);
+  assert.match(html, /Option 1 of 2/);
+  assert.match(html, /aria-label="Available for Sunday, November 1, [^"]+"/);
+  assert.match(html, />Skip for now</);
+  assert.match(html, /aria-label="Undo last answer"[^>]*disabled/);
+  assert.match(html, /class="gesture-key[^"]*" aria-hidden="true"/);
+  assert.doesNotMatch(html, /See group results|Add a comment/, 'the comment area comes with the finished screen');
+});
+
+test('coming back to a saved response opens Your answers with no count, no Undo and no save bar', async t => {
+  const { actual, primePage } = await fixture(t);
+  const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
+  editor.initialize(snapshot({ comment: null, responses: [response('available')] }));
+  primePage(editor);
+  let html = actual.render(actual.Page).body;
+  assert.match(html, /Your answers are in/);
+  assert.match(html, /Saved Oct 2[23]\. Change any time below\./, "the date of the last change, in the viewer's zone");
+  assert.match(html, /aria-expanded="true" aria-controls="your-answers"/);
+  assert.doesNotMatch(html, /of 1 answered/);
+  assert.doesNotMatch(html, /Undo last answer/);
+  assert.doesNotMatch(html, /Unsaved changes/);
+  assert.match(html, /1 available/);
+  assert.match(html, /Add a comment/);
+  assert.match(html, /See group results/);
+  // An edit is a draft: the row says what it was, and the bar counts it.
+  editor.setResponse(optionId, 'maybe');
+  html = actual.render(actual.Page).body;
+  assert.match(html, /Edited · was Available/);
+  assert.match(html, /aria-label="[^"]*: Maybe\. Edited, was Available\."/);
+  assert.match(html, /role="region" aria-label="Unsaved changes"/);
+  assert.match(html, />1 unsaved change</);
+  assert.match(html, />Update response</);
+  assert.match(html, />Discard</);
+  assert.match(html, /1 maybe/);
+  // A changed comment is one more change, and its field shows.
+  editor.setComment('Weeknights work');
+  html = actual.render(actual.Page).body;
+  assert.match(html, />2 unsaved changes</);
+  assert.match(html, /Comment for /);
+  editor.revert();
+  assert.doesNotMatch(actual.render(actual.Page).body, /Unsaved changes/);
+});
+
+test('a saved comment shows with Edit; the host keeps the tabs', async t => {
+  const { actual, primePage } = await fixture(t, { member: true });
+  const editor = actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability });
+  editor.initialize(snapshot({ responses: [response('unavailable')] }));
+  primePage(editor);
+  const html = actual.render(actual.Page).body;
+  assert.match(html, /role="tablist"/);
+  assert.match(html, /Your comment/);
+  assert.match(html, /Saved comment/);
+  assert.match(html, /aria-label="Edit your comment"/);
+  assert.match(html, /1 unavailable/);
+});
+
+test('group results rank options, mark the best and show the viewer\'s saved answer', async t => {
+  const { actual, state, primePage } = await fixture(t);
+  primePage(actual.createAvailabilityEditor({ save: actual.saveAvailability, load: actual.loadAvailability }));
+  const later = { ...option, id: secondOption, start_time: '2026-11-02T12:00:00Z', end_time: '2026-11-02T13:00:00Z' };
+  actual.currentPollTimeOptions.set([option, later]);
+  actual.currentPollParticipants.set([
+    { ...state.participant, submitted_at: '2026-10-23T00:00:00Z' },
+    { ...state.participant, id: memberId, user_id: memberId, anonymous_name: 'Dana Lee', submitted_at: '2026-10-23T00:00:00Z' },
+    { ...state.participant, id: 'waiting-participant', anonymous_name: 'Sam', submitted_at: null }
+  ]);
+  actual.currentPollResponses.set([
+    { id: 'a', participant_id: participantId, time_option_id: optionId, status: 'maybe', note: null, updated_at: '2026-10-23T00:00:00Z' },
+    { id: 'b', participant_id: participantId, time_option_id: secondOption, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' },
+    { id: 'c', participant_id: memberId, time_option_id: secondOption, status: 'available', note: null, updated_at: '2026-10-23T00:00:00Z' }
+  ]);
+  const html = actual.render(actual.ResultsPage).body;
+  assert.match(html, /Group results/);
+  assert.match(html, />\s*Your answers\s*</);
+  assert.match(html, /Planning · 2 of 3 answered/);
+  // Two yes beats one maybe, so the later option leads and is the best so far.
+  assert.ok(html.indexOf('Mon, Nov 2') < html.indexOf('Sun, Nov 1'));
+  assert.match(html, /class="option[^"]* best/);
+  assert.match(html, /Best so far/);
+  assert.match(html, />You: Available</);
+  assert.match(html, />You: Maybe</);
+  assert.match(html, /aria-label="Monday, November 2, [^"]*\. Best so far\. 2 yes, 0 maybe, 0 no, 1 waiting\. You: Available\. Said yes: Guest and Dana Lee\."/);
+  assert.match(html, />DL</);
+  assert.match(html, /Still waiting on Sam\. Dana Lee picks the final day\./);
 });

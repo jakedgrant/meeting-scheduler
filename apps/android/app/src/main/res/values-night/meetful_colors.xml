@@ -20,7 +20,13 @@
     <color name="mf_on_maybe">#1C2321</color>
     <color name="mf_no">#4A5350</color>
     <color name="mf_on_no">#EEF0EC</color>
+    <color name="mf_maybe_ink">#F2A65A</color>
+    <color name="mf_unavailable">#6E7773</color>
+    <color name="mf_unavailable_ink">#C3CAC6</color>
+    <color name="mf_yes_tint">#1E2A44</color>
+    <color name="mf_maybe_tint">#3A2E14</color>
     <color name="mf_warn_bg">#3A2E14</color>
+    <color name="mf_warn_ink">#F4C46A</color>
     <color name="mf_danger">#F2B8B5</color>
     <color name="mf_on_danger">#15191A</color>
     <color name="mf_danger_bg">#3B1F1D</color>

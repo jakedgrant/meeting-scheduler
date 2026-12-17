@@ -253,17 +253,20 @@ public final class CalendarService: CalendarServiceProtocol {
             guard account != nil, isEnabled, !timeOptions.isEmpty else { return .none }
 
             var sources: [(CalendarSource, Set<UUID>?)] = []
+            var googleBusy: [UUID: [DateInterval]] = [:]
             if appleCalendarEnabled {
                 let busy = await checkAppleCalendarConflicts(for: timeOptions, pollTimeZone: pollTimeZone, window: window)
                 guard account == accountId, generation == connectionGeneration, !Task.isCancelled else { return .none }
                 sources.append((.appleCalendar, busy))
             }
             if googleCalendarEnabled {
-                let busy = await checkGoogleCalendarConflicts(for: timeOptions, window: window)
+                let check = await checkGoogleCalendarConflicts(for: timeOptions, window: window)
                 guard account == accountId, generation == connectionGeneration, !Task.isCancelled else { return .none }
-                sources.append((.googleCalendar, busy))
+                sources.append((.googleCalendar, check?.busy))
+                googleBusy = check?.intervals ?? [:]
             }
-            return CalendarCheckResult(optionIds: Set(timeOptions.map(\.id)), sources: sources, window: window)
+            return CalendarCheckResult(
+                optionIds: Set(timeOptions.map(\.id)), sources: sources, window: window, googleBusy: googleBusy)
         }
     }
 
@@ -305,8 +308,11 @@ public final class CalendarService: CalendarServiceProtocol {
         )
     }
 
-    /// Busy options from the Google primary calendar, or nil when it could not be checked.
-    private func checkGoogleCalendarConflicts(for timeOptions: [PollTimeOption], window: ConflictWindow) async -> Set<UUID>? {
+    /// Busy options from the Google primary calendar, with the busy intervals behind each, or nil
+    /// when it could not be checked.
+    private func checkGoogleCalendarConflicts(
+        for timeOptions: [PollTimeOption], window: ConflictWindow
+    ) async -> (busy: Set<UUID>, intervals: [UUID: [DateInterval]])? {
         guard let userId = accountId else { return nil }
         let generation = connectionGeneration
         do {
@@ -325,7 +331,7 @@ public final class CalendarService: CalendarServiceProtocol {
             // An unrecognized coverage cannot be labelled honestly, so it counts as unchecked.
             guard response.success, response.coverage == "primary" else { throw CalendarConnectionError.unavailable }
             googleCalendarError = nil
-            return Set(response.conflictingIds.compactMap { UUID(uuidString: $0) })
+            return (Set(response.conflictingIds.compactMap { UUID(uuidString: $0) }), response.intervals)
         } catch {
             return nil
         }
@@ -477,4 +483,29 @@ private struct GoogleCalendarConflictResponse: Decodable {
     let success: Bool
     let coverage: String
     let conflictingIds: [String]
+    /// The free/busy intervals behind each busy option; absent from older backends.
+    let busyByOption: [String: [BusyInterval]]?
+
+    struct BusyInterval: Decodable {
+        let start: String
+        let end: String
+    }
+
+    /// The intervals by option, earliest first, skipping any the app can't read.
+    var intervals: [UUID: [DateInterval]] {
+        var result: [UUID: [DateInterval]] = [:]
+        for (key, values) in busyByOption ?? [:] {
+            guard let id = UUID(uuidString: key) else { continue }
+            let parsed = values.compactMap { value -> DateInterval? in
+                guard let start = Self.date(value.start), let end = Self.date(value.end), start <= end else { return nil }
+                return DateInterval(start: start, end: end)
+            }
+            if !parsed.isEmpty { result[id] = parsed.sorted { $0.start < $1.start } }
+        }
+        return result
+    }
+
+    private static func date(_ value: String) -> Date? {
+        (try? Date(value, strategy: .iso8601)) ?? (try? Date(value, strategy: Date.ISO8601FormatStyle(includingFractionalSeconds: true)))
+    }
 }

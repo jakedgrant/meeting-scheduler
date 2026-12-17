@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.meetingscheduler.android.FailureLog
 import com.meetingscheduler.android.models.*
+import com.meetingscheduler.android.services.LeaveSave
 import com.meetingscheduler.android.services.PollDetailCalendar
 import com.meetingscheduler.android.services.PollDetailPolls
 import kotlinx.coroutines.CancellationException
@@ -252,7 +253,15 @@ class PollDetailModel(
 
     private fun isCurrentAccount() = polls.creationAccountKey == accountKey
 
-    init { polls.cachedPollDetail(pollId)?.let(::applyDetail) }
+    init {
+        polls.cachedPollDetail(pollId)?.let(::applyDetail)
+        // A draft kept from an earlier visit comes back as the participant left it.
+        saveSession.draft?.let { kept ->
+            localResponses = kept.responses
+            localComment = kept.comment.orEmpty()
+            hasAvailabilityDraft = true
+        }
+    }
 
     private fun applyDetail(detail: PollDetail) {
         poll = detail.poll
@@ -268,15 +277,14 @@ class PollDetailModel(
         val generation = ++loadGeneration
         fun isCurrent() = generation == loadGeneration && isCurrentAccount()
         val saved = saveSession.snapshot
-        val preserveDraft = hasAvailabilityDraft && saved != null &&
-            (saveSession.pendingDraft != null || localResponses != saved.responses.associate { it.timeOptionId to it.status } ||
-                localComment.trim().ifEmpty { null } != saved.comment)
+        // The kept draft, not what this screen last showed: a save finished after leaving clears it.
+        val preserveDraft = saved != null && (saveSession.pendingDraft != null || saveSession.draft != null)
         isLoading = true
         calendarCheck = CalendarCheck.NONE
         isCheckingCalendar = false
         try {
             availabilityLoaded = false
-            if (!hasAvailabilityDraft) {
+            if (!preserveDraft) {
                 localResponses = emptyMap()
                 localComment = ""
             }
@@ -309,6 +317,8 @@ class PollDetailModel(
             if (preserveDraft && saved?.participantId == myParticipant?.id) {
                 // Keep the original save version so a remote edit still produces a conflict.
                 availabilityLoaded = true
+                savedVersion = saved
+                checkDraftIsCurrent()
             } else if (myParticipant != null) loadSavedAvailability()
             if (!isCurrent()) return
             // Refresh safe connection metadata, then check all slots in one call.
@@ -328,7 +338,7 @@ class PollDetailModel(
         if (!isLoading && calendarCheck.window != conflictWindow) checkCalendar()
     }
 
-    /** Only busy options become unavailable suggestions; unchecked options are left alone (F16). */
+    /** Checks every option against the connected calendars; unchecked options are named as such (F16). */
     suspend fun checkCalendar() {
         val generation = loadGeneration
         val currentPoll = poll ?: return
@@ -342,12 +352,8 @@ class PollDetailModel(
                 val window = conflictWindow
                 val check = calendar.checkPollConflicts(timeOptions, currentPoll.timezone, window)
                 if (generation != loadGeneration || !isCurrentAccount()) return
+                // Conflicts are information on the cards; they never answer for the participant.
                 calendarCheck = check
-                check.busy.forEach { conflictId ->
-                    if (saveSession.pendingDraft == null && !localResponses.containsKey(conflictId)) {
-                        localResponses = localResponses + (conflictId to AvailabilityStatus.UNAVAILABLE)
-                    }
-                }
             } while (window != conflictWindow)
         } finally {
             if (generation == loadGeneration) isCheckingCalendar = false
@@ -409,6 +415,9 @@ class PollDetailModel(
             polls.leavePoll(pollId, participant.id)
             if (!isCurrentAccount()) return
             saveSession.discard()
+            savedVersion = null
+            storedStack = null
+            answerHistory = emptyList()
             hasAvailabilityDraft = false
             participants = participants.filterNot { it.id == participant.id }
             responses = responses.filterNot { it.participantId == participant.id }
@@ -433,14 +442,18 @@ class PollDetailModel(
         }
     }
 
+    /** Edits made while a save runs stay a draft for the next one. */
     fun setResponse(optionId: String, status: AvailabilityStatus) {
-        if (!isSaving && availabilityLoaded) localResponses = localResponses + (optionId to status)
+        if (!availabilityLoaded) return
+        localResponses = localResponses + (optionId to status)
+        rememberDraft()
     }
 
     fun updateComment(value: String) {
         if (value.length <= MAX_COMMENT_LENGTH) {
             localComment = value
             commentError = ""
+            rememberDraft()
         } else {
             commentError = "Comment must be $MAX_COMMENT_LENGTH characters or less"
         }
@@ -455,12 +468,16 @@ class PollDetailModel(
         isSaving = true
         try {
             val draft = AvailabilityDraft(localResponses, localComment.trim().ifEmpty { null })
+            val sentComment = localComment
             val saved = saveSession.save(draft, send = { request ->
                 polls.saveAvailability(pollId, request)
             }, isCurrent = ::isCurrentAccount)
-            applySavedAvailability(saved)
+            // An edit made while the save ran stays a draft on top of the new version.
+            applySavedAvailability(saved, keepLocal = localResponses != draft.responses || localComment != sentComment)
             saveError = null
             hasVersionConflict = false
+            conflictSnapshot = null
+            rememberDraft()
         } catch (error: CancellationException) {
             throw error
         } catch (error: AvailabilityVersionConflict) {
@@ -470,7 +487,7 @@ class PollDetailModel(
             }
         } catch (error: Exception) {
             if (isCurrentAccount()) {
-                saveError = "Availability was not confirmed saved. Your draft is unchanged. Tap Save answers to retry."
+                saveError = "Couldn't save. Try again"
             }
         } finally {
             isSaving = false
@@ -592,12 +609,230 @@ class PollDetailModel(
         }
     }
 
-    private fun applySavedAvailability(saved: AvailabilitySnapshot) {
+    private fun applySavedAvailability(saved: AvailabilitySnapshot, keepLocal: Boolean = false) {
         hasAvailabilityDraft = true
+        savedVersion = saveSession.snapshot ?: saved
         responses = responses.filter { it.participantId != saved.participantId } + saved.responseRows()
         participants = participants.map { if (it.id == saved.participantId) it.copy(comment = saved.comment, submittedAt = saved.submittedAt) else it }
         myParticipant = participants.firstOrNull { it.id == saved.participantId }
+        if (keepLocal) return
         localResponses = saveSession.pendingDraft?.responses ?: saved.responses.associate { it.timeOptionId to it.status }
         localComment = saveSession.pendingDraft?.comment ?: saved.comment.orEmpty()
+    }
+
+    // MARK: Answering by swiping
+
+    /** The options answered in the stack on this visit, most recent last, for Undo. */
+    var answerHistory by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Whether the stack was finished on this visit, rather than answers coming back saved. */
+    var finishedThisVisit by mutableStateOf(false)
+        private set
+    /** The order of the cards still to answer, kept on the device with the draft. */
+    private var storedStack by mutableStateOf(saveSession.stackOrder)
+    /** What is saved, for counting changes and marking edited rows. */
+    private var savedVersion by mutableStateOf(saveSession.snapshot)
+
+    /** Whether the viewer answers this poll now: a participant while the poll takes answers. */
+    val isAnswering: Boolean get() = myParticipant != null && acceptsResponses && isCurrentAccount()
+
+    /** Only the host switches between answers and results; anyone else gets the stack, then their answers. */
+    val showsTabs: Boolean get() = isCreator || !isAnswering
+
+    val savedResponses: Map<String, AvailabilityStatus>
+        get() = savedVersion?.responses?.associate { it.timeOptionId to it.status }.orEmpty()
+    val savedComment: String? get() = savedVersion?.comment
+
+    /** Whether the participant has answers saved from an earlier visit or this one. */
+    val hasSavedResponse: Boolean get() = savedVersion?.responses?.isNotEmpty() == true
+
+    /** The options still to answer, top card first. */
+    val stack: List<String> get() = SwipePoll.stackOrder(timeOptions.map { it.id }, localResponses.keys, storedStack)
+
+    /** Whether the screen shows the stack: options are left and saved answers have loaded, so finishing can save. */
+    val isInStack: Boolean get() = isAnswering && availabilityLoaded && stack.isNotEmpty()
+
+    /** Coming back to answers saved on an earlier visit, rather than finishing the stack now. */
+    val isReturning: Boolean get() = hasSavedResponse && !finishedThisVisit
+
+    val answeredCount: Int get() = timeOptions.count { localResponses.containsKey(it.id) }
+
+    val unsavedChangeCount: Int
+        get() = if (!hasSavedResponse) 0
+            else SwipePoll.unsavedChangeCount(localResponses, savedResponses, localComment, savedComment)
+
+    /** Whether the participant can change answers now. Edits made while a save runs stay a draft. */
+    val canChangeAnswers: Boolean get() = isAnswering && availabilityLoaded && !isLoading && !isJoining && !isLeaving
+
+    val canUpdateResponse: Boolean get() = canChangeAnswers && !isSaving && !hasVersionConflict && unsavedChangeCount > 0
+
+    val canUndoAnswer: Boolean get() = isInStack && answerHistory.isNotEmpty()
+
+    /** The host's name, for the comment field. */
+    val hostName: String get() = participants.firstOrNull { it.userId == poll?.creatorId }?.displayName ?: "the host"
+
+    /** Records the top card's answer. Returns true when that was the last card, so the whole response saves now. */
+    fun answerTop(status: AvailabilityStatus): Boolean {
+        val top = stack.firstOrNull() ?: return false
+        if (!canChangeAnswers) return false
+        localResponses = localResponses + (top to status)
+        storedStack = stack
+        answerHistory = answerHistory + top
+        rememberDraft()
+        if (stack.isNotEmpty()) return false
+        finishedThisVisit = true
+        return true
+    }
+
+    /** Takes back the last answer, putting its card back on top. Returns that option. */
+    fun undoLastAnswer(): String? {
+        if (!canUndoAnswer) return null
+        val last = answerHistory.last()
+        val rest = stack
+        answerHistory = answerHistory.dropLast(1)
+        localResponses = localResponses - last
+        storedStack = listOf(last) + rest
+        rememberDraft()
+        return last
+    }
+
+    /** Moves the top card to the bottom. Returns false when it is the last card. */
+    fun skipTop(): Boolean {
+        val order = stack
+        if (!isInStack || order.size < 2) return false
+        storedStack = SwipePoll.skipped(order)
+        rememberDraft()
+        return true
+    }
+
+    /** Changes one answer on the finished screen; the change stays a draft until Update. */
+    fun pick(status: AvailabilityStatus, optionId: String) {
+        if (canChangeAnswers) setResponse(optionId, status)
+    }
+
+    /** Drops the draft's changes. Nothing is sent. */
+    fun discardChanges() {
+        val saved = savedVersion ?: return
+        localResponses = saved.responses.associate { it.timeOptionId to it.status }
+        localComment = saved.comment.orEmpty()
+        commentError = ""
+        if (!hasVersionConflict) saveError = null
+        rememberDraft()
+    }
+
+    /** After answers changed on another device: saves this device's draft over the latest. */
+    suspend fun keepMine() {
+        val latest = conflictSnapshot ?: runCatching { polls.getAvailability(pollId) }.getOrNull() ?: return
+        if (!isCurrentAccount()) return
+        saveSession.acceptLoaded(latest)
+        savedVersion = latest
+        hasVersionConflict = false
+        conflictSnapshot = null
+        saveError = null
+        save()
+    }
+
+    /** After answers changed on another device: drops this device's draft for the latest. */
+    suspend fun useLatest() {
+        val latest = conflictSnapshot ?: runCatching { polls.getAvailability(pollId) }.getOrNull() ?: return
+        if (!isCurrentAccount()) return
+        saveSession.acceptLoaded(latest)
+        applySavedAvailability(latest)
+        hasVersionConflict = false
+        conflictSnapshot = null
+        saveError = null
+        rememberDraft()
+    }
+
+    /**
+     * The save leaving the screen starts when the participant has unsaved changes, for the app to
+     * finish after the screen is gone. Null when there is nothing to save.
+     */
+    fun leaveSave(): LeaveSave? {
+        val previous = savedVersion ?: return null
+        if (!isAnswering || isInStack || unsavedChangeCount == 0 || isSaving || hasVersionConflict) return null
+        if (localComment.length > MAX_COMMENT_LENGTH) return null
+        // Counts as this screen's save, so coming back while it runs can't start a second one.
+        isSaving = true
+        val draft = AvailabilityDraft(localResponses, localComment.trim().ifEmpty { null })
+        val sentComment = localComment
+        return LeaveSave(
+            session = saveSession,
+            draft = draft,
+            previous = previous,
+            send = { request -> polls.saveAvailability(pollId, request) },
+            isCurrent = ::isCurrentAccount,
+            onSettled = { result ->
+                isSaving = false
+                if (isCurrentAccount()) {
+                    val saved = result.getOrNull()
+                    val failure = result.exceptionOrNull()
+                    if (saved != null) {
+                        // Coming back while it ran (as from Group results) may have changed answers again.
+                        applySavedAvailability(saved, keepLocal = localResponses != draft.responses || localComment != sentComment)
+                        rememberDraft()
+                    } else if (failure is AvailabilityVersionConflict) {
+                        saveError = failure.message
+                        hasVersionConflict = true
+                    }
+                }
+            },
+        )
+    }
+
+    /** What an option's card shows about the participant's calendars. */
+    fun cardCalendar(optionId: String): CardCalendar {
+        if (!calendar.isCalendarConnected) return CardCalendar.Hidden
+        val check = calendarCheck
+        if (check == CalendarCheck.NONE) return if (isCheckingCalendar || isLoading) CardCalendar.Loading else CardCalendar.Hidden
+        if (optionId in check.busy) {
+            val device = check.events[optionId].orEmpty().map { event ->
+                CardCalendar.Row(TimeOptionLabels.eventTitle(event), "${event.calendarName.ifEmpty { "Calendar" }} · ${TimeOptionLabels.eventTime(event)}")
+            }
+            val google = check.googleBusy[optionId].orEmpty().map { interval ->
+                CardCalendar.Row("Busy", "Google Calendar · ${TimeOptionLabels.timeRange(interval.start, interval.end)}")
+            }
+            val googleWithoutTimes = google.isEmpty() && device.isEmpty()
+            return CardCalendar.Busy(device + if (googleWithoutTimes) listOf(CardCalendar.Row("Busy", "Google Calendar")) else google)
+        }
+        if (optionId in check.unchecked) return CardCalendar.Unchecked
+        return CardCalendar.Free
+    }
+
+    /** Keeps the unsaved draft and stack order on the device, so leaving or closing the app loses nothing. */
+    private fun rememberDraft() {
+        if (!availabilityLoaded) return
+        val unsaved = SwipePoll.unsavedChangeCount(localResponses, savedResponses, localComment, savedComment) > 0
+        saveSession.keepDraft(
+            if (unsaved) AvailabilityDraft(localResponses, localComment) else null,
+            storedStack.takeIf { stack.isNotEmpty() },
+        )
+    }
+
+    /**
+     * A draft kept from an earlier visit was built on the saved version it remembers. When answers
+     * were saved elsewhere since, ask which to keep instead of quietly overwriting either.
+     */
+    private suspend fun checkDraftIsCurrent() {
+        if (saveSession.pendingDraft != null) return
+        val known = saveSession.snapshot ?: return
+        val latest = try {
+            polls.getAvailability(pollId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            return
+        }
+        if (!isCurrentAccount() || latest.version == known.version) return
+        val latestAnswers = latest.responses.associate { it.timeOptionId to it.status }
+        if (SwipePoll.unsavedChangeCount(localResponses, latestAnswers, localComment, latest.comment) == 0) {
+            saveSession.acceptLoaded(latest)
+            applySavedAvailability(latest)
+            rememberDraft()
+            return
+        }
+        conflictSnapshot = latest
+        hasVersionConflict = true
+        saveError = AvailabilityVersionConflict().message
     }
 }

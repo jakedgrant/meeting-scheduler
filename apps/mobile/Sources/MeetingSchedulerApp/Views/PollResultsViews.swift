@@ -86,7 +86,7 @@ struct PollResultRow: View {
 }
 
 /// The first letters of up to four people who said yes, then how many more.
-private struct YesFaces: View {
+struct YesFaces: View {
     let names: [String]
 
     @ScaledMetric(relativeTo: .caption) private var diameter = 28.0

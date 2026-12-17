@@ -17,6 +17,9 @@ sealed class Screen(val route: String) {
     object PollDetail : Screen("poll_detail/{pollId}") {
         fun createRoute(pollId: String) = "poll_detail/$pollId"
     }
+    object GroupResults : Screen("group_results/{pollId}") {
+        fun createRoute(pollId: String) = "group_results/$pollId"
+    }
     object TimeOptionResponses : Screen("time_option_responses/{pollId}/{timeOptionId}") {
         fun createRoute(pollId: String, timeOptionId: String) = "time_option_responses/$pollId/$timeOptionId"
     }
@@ -34,10 +37,12 @@ fun PollNavHost(
     purchaseService: PurchaseService?,
     screens: PollScreenEnvironment,
 ) {
+    val leaveSaves = screens.leaveSaves
     NavHost(navController = navController, startDestination = Screen.PollList.route) {
         composable(Screen.PollList.route) {
             PollListView(
                 pollService = pollService,
+                leaveSaves = leaveSaves,
                 onNavigateToPoll = { pollId ->
                     navController.navigate(Screen.PollDetail.createRoute(pollId))
                 },
@@ -73,10 +78,26 @@ fun PollNavHost(
                 pollService = pollService,
                 calendarService = calendarService,
                 clock = screens.clock,
+                leaveSaves = leaveSaves,
                 onNavigateToResponses = { timeOptionId ->
                     navController.navigate(Screen.TimeOptionResponses.createRoute(pollId, timeOptionId))
                 },
+                onNavigateToGroupResults = { navController.navigate(Screen.GroupResults.createRoute(pollId)) },
                 onNavigateBack = { navController.popBackStack() }
+            )
+        }
+
+        composable(
+            route = Screen.GroupResults.route,
+            arguments = listOf(navArgument("pollId") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val pollId = backStackEntry.arguments?.getString("pollId") ?: return@composable
+            GroupResultsView(
+                pollId = pollId,
+                polls = pollService,
+                leaveSaves = leaveSaves,
+                clock = screens.clock,
+                onNavigateBack = { navController.popBackStack() },
             )
         }
 

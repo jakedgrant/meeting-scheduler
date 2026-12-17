@@ -20,7 +20,13 @@
 	--mf-on-maybe: #1C2321;
 	--mf-no: #C9CDCA;
 	--mf-on-no: #1C2321;
+	--mf-maybe-ink: #9A5B0B;
+	--mf-unavailable: #7D8682;
+	--mf-unavailable-ink: #5C6662;
+	--mf-yes-tint: #E4ECFB;
+	--mf-maybe-tint: #FCEBD5;
 	--mf-warn-bg: #FFF1D6;
+	--mf-warn-ink: #7A5200;
 	--mf-danger: #B3261E;
 	--mf-on-danger: #FFFFFF;
 	--mf-danger-bg: #FCE8E6;
@@ -50,7 +56,13 @@
 		--mf-on-maybe: #1C2321;
 		--mf-no: #4A5350;
 		--mf-on-no: #EEF0EC;
+		--mf-maybe-ink: #F2A65A;
+		--mf-unavailable: #6E7773;
+		--mf-unavailable-ink: #C3CAC6;
+		--mf-yes-tint: #1E2A44;
+		--mf-maybe-tint: #3A2E14;
 		--mf-warn-bg: #3A2E14;
+		--mf-warn-ink: #F4C46A;
 		--mf-danger: #F2B8B5;
 		--mf-on-danger: #15191A;
 		--mf-danger-bg: #3B1F1D;

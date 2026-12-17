@@ -456,7 +456,7 @@ final class PollDetailModelTests: XCTestCase {
         XCTAssertNil(fixture.model.myParticipant)
     }
 
-    func testBusyOptionsBecomeUnavailableSuggestionsWithoutReplacingAnswers() async {
+    func testBusyOptionsAreInformationAndNeverAnswerForTheParticipant() async {
         let fixture = fixture()
         let busy: Set<UUID> = [fixture.options[0].id, fixture.options[1].id]
         fixture.calendar.conflictChecker = { options, zone in
@@ -471,7 +471,7 @@ final class PollDetailModelTests: XCTestCase {
 
         XCTAssertEqual(fixture.model.calendarCheck.busyIds, busy)
         XCTAssertEqual(fixture.model.calendarCheck.uncheckedIds, [fixture.options[2].id])
-        XCTAssertEqual(fixture.model.editor.responses[fixture.options[0].id], .unavailable)
+        XCTAssertNil(fixture.model.editor.responses[fixture.options[0].id])
         XCTAssertEqual(fixture.model.editor.responses[fixture.options[1].id], .available)
         XCTAssertNil(fixture.model.editor.responses[fixture.options[2].id])
     }

@@ -47,7 +47,7 @@ public struct AvailabilitySnapshot: Codable, Sendable {
     }
 }
 
-public struct SaveAvailabilityRequest: Encodable, Sendable {
+public struct SaveAvailabilityRequest: Codable, Sendable {
     public let pollId: UUID
     public let requestId: UUID
     public let responses: [AvailabilityAnswer]
@@ -62,6 +62,18 @@ public struct SaveAvailabilityRequest: Encodable, Sendable {
     public init(pollId: UUID, requestId: UUID = UUID(), responses: [AvailabilityAnswer], comment: String?, expectedVersion: Int64, participantId: UUID, guestToken: String? = nil) {
         self.pollId = pollId; self.requestId = requestId; self.responses = responses
         self.comment = comment; self.expectedVersion = expectedVersion; self.participantId = participantId; self.guestToken = guestToken
+    }
+    /// Reads a request kept on the device, so a save interrupted by closing the app retries with
+    /// its original identity.
+    public init(from decoder: any Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        pollId = try values.decode(UUID.self, forKey: .pollId)
+        requestId = try values.decode(UUID.self, forKey: .requestId)
+        responses = try values.decode([AvailabilityAnswer].self, forKey: .responses)
+        comment = try values.decodeIfPresent(String.self, forKey: .comment)
+        expectedVersion = try values.decode(Int64.self, forKey: .expectedVersion)
+        participantId = try values.decode(UUID.self, forKey: .participantId)
+        guestToken = try values.decodeIfPresent(String.self, forKey: .guestToken)
     }
     public func encode(to encoder: any Encoder) throws {
         var values = encoder.container(keyedBy: CodingKeys.self)
@@ -80,7 +92,7 @@ public enum AvailabilityCommandError: Error, LocalizedError, Equatable {
     case conflict, closed, accessDenied, invalidRequest, transport
     public var errorDescription: String? {
         switch self {
-        case .conflict: "Responses changed on another device. Load the latest saved responses, review your retained draft, then save again."
+        case .conflict: "Your answers changed on another device. Your changes are kept on this device."
         case .closed: "This poll is no longer accepting responses. Your draft has been retained."
         case .accessDenied: "Your poll access has changed. Your draft has been retained; reload the poll to check your access."
         case .invalidRequest: "These responses could not be saved. Reload the poll to check its time options. Your draft has been retained."

@@ -681,17 +681,22 @@ async function loadCurrentAvailability(pollId: string, participantId: string, ge
   }
 }
 
+/** The save command's arguments, with the guest capability when there is one; throws without access. */
+export function availabilityRpcArgs(save: AvailabilitySave) {
+  return {
+    poll_uuid: save.pollId, request_id: save.requestId,
+    expected_version: save.expectedVersion, responses: save.responses, comment: save.comment,
+    ...availabilityIdentity(save.pollId, save.participantId)
+  }
+}
+
 // The complete draft and comment commit together. Never apply optimistic rows.
 export async function saveAvailability(save: AvailabilitySave): Promise<AvailabilitySnapshot> {
   detailRevision++
   const identity = identityGeneration
   const generation = loadGeneration
   const requestIdentity = availabilityIdentity(save.pollId, save.participantId)
-  const { data, error } = await sessionRpc('save_availability', {
-    poll_uuid: save.pollId, request_id: save.requestId,
-    expected_version: save.expectedVersion, responses: save.responses, comment: save.comment,
-    ...requestIdentity
-  })
+  const { data, error } = await sessionRpc('save_availability', availabilityRpcArgs(save))
   if (error) {
     if (identity === identityGeneration && generation === loadGeneration && requestIdentity.guest_token && isGuestAccessDenied(error)) {
       dropGuestCapability(save.pollId, requestIdentity.guest_token)

@@ -46,8 +46,20 @@ data class MeetfulColors(
     val no: Color,
     /** Icons and text on no. */
     val onNo: Color,
+    /** Maybe text and outlines on card backgrounds. */
+    val maybeInk: Color,
+    /** Unavailable swipe tint. */
+    val unavailable: Color,
+    /** Unavailable text and outlines on card backgrounds. */
+    val unavailableInk: Color,
+    /** Available answer pills. */
+    val yesTint: Color,
+    /** Maybe answer pills. */
+    val maybeTint: Color,
     /** Warning banners. */
     val warnBg: Color,
+    /** Text on warning banners, such as calendar conflicts. */
+    val warnInk: Color,
     /** Errors and destructive actions. */
     val danger: Color,
     /** Text on danger. */
@@ -76,7 +88,13 @@ val LightMeetfulColors = MeetfulColors(
     onMaybe = Color(0xFF1C2321),
     no = Color(0xFFC9CDCA),
     onNo = Color(0xFF1C2321),
+    maybeInk = Color(0xFF9A5B0B),
+    unavailable = Color(0xFF7D8682),
+    unavailableInk = Color(0xFF5C6662),
+    yesTint = Color(0xFFE4ECFB),
+    maybeTint = Color(0xFFFCEBD5),
     warnBg = Color(0xFFFFF1D6),
+    warnInk = Color(0xFF7A5200),
     danger = Color(0xFFB3261E),
     onDanger = Color(0xFFFFFFFF),
     dangerBg = Color(0xFFFCE8E6),
@@ -102,7 +120,13 @@ val DarkMeetfulColors = MeetfulColors(
     onMaybe = Color(0xFF1C2321),
     no = Color(0xFF4A5350),
     onNo = Color(0xFFEEF0EC),
+    maybeInk = Color(0xFFF2A65A),
+    unavailable = Color(0xFF6E7773),
+    unavailableInk = Color(0xFFC3CAC6),
+    yesTint = Color(0xFF1E2A44),
+    maybeTint = Color(0xFF3A2E14),
     warnBg = Color(0xFF3A2E14),
+    warnInk = Color(0xFFF4C46A),
     danger = Color(0xFFF2B8B5),
     onDanger = Color(0xFF15191A),
     dangerBg = Color(0xFF3B1F1D),

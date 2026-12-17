@@ -14,14 +14,21 @@ public struct CalendarCheckResult: Equatable, Sendable {
     public private(set) var failedSources: [CalendarSource] = []
     /// The conflict window the sources were checked with.
     public private(set) var window = ConflictWindow.none
+    /// The Google Calendar busy intervals behind each busy option, earliest first. Empty when the
+    /// backend predates them; Google reports no event details, only when the calendar is busy.
+    public private(set) var googleBusy: [UUID: [DateInterval]] = [:]
 
     public static let none = CalendarCheckResult()
 
     public init() {}
 
     /// Combines per-source results: nil means the source could not be checked.
-    public init(optionIds: Set<UUID>, sources: [(CalendarSource, Set<UUID>?)], window: ConflictWindow = .none) {
+    public init(
+        optionIds: Set<UUID>, sources: [(CalendarSource, Set<UUID>?)], window: ConflictWindow = .none,
+        googleBusy: [UUID: [DateInterval]] = [:]
+    ) {
         self.window = window
+        self.googleBusy = googleBusy.filter { optionIds.contains($0.key) }
         for (source, busy) in sources {
             if let busy {
                 checkedSources.append(source)

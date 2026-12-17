@@ -1,5 +1,6 @@
 package com.meetingscheduler.android.ui
 
+import com.meetingscheduler.android.services.LeaveSaveCenter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,6 +25,7 @@ import kotlinx.datetime.Instant
 @Composable
 fun PollListView(
     pollService: PollListPolls,
+    leaveSaves: LeaveSaveCenter,
     onNavigateToPoll: (String) -> Unit,
     onNavigateToCreatePoll: () -> Unit,
     onNavigateToPaywall: () -> Unit
@@ -55,7 +57,9 @@ fun PollListView(
                     }
                 }
             )
-        }
+        },
+        // The slot sits inside the screen, so the toast stays above the tab bar.
+        snackbarHost = { LeaveToastHost(leaveSaves) },
     ) { padding ->
         SwipeRefresh(
             state = rememberSwipeRefreshState(model.isRefreshing),
