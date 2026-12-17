@@ -302,7 +302,15 @@
 		outline-offset: 2px;
 	}
 
-	/* At large text the content scrolls inside the card. */
+	/*
+	 * touch-action stops at the nearest scroll container, so the scrolling content needs its own:
+	 * without it a touch drag on the card pans the page and cancels the swipe.
+	 */
+	.card.top .card-content {
+		touch-action: none;
+	}
+
+	/* At large text the content scrolls inside the card, by wheel or keyboard; touch drags swipe. */
 	.card-content {
 		position: relative;
 		height: 100%;
