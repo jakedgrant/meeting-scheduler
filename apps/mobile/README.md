@@ -24,6 +24,16 @@ To add a service, add it to `AppServices` and add a field and a read-only access
 
 The poll detail and creation screens keep their orchestration in a `Shared` model that takes its services and clock in its initializer: `PollDetailModel` and `PollCreationModel`. The view builds the model from the environment and holds it in `@State`, and tests drive the model with the mocks. Follow the same shape when moving another screen's commands out of its view.
 
+## Demo mode
+
+A debug build launched with `-demo` skips sign-in and runs on `DemoServices`: the mocks, signed in, with three sample polls. One you host with more options than the results show at first, one you've answered, and one you haven't. It never builds `AppServices`, so it reaches no backend, and nothing is kept between launches. Use it to check a screen by hand without an account. Add `-demo` under the scheme's Run arguments, or launch an installed build from the command line:
+
+```bash
+xcrun simctl launch booted com.jacobgrant.MeetingScheduler -demo
+```
+
+Release builds leave demo mode out.
+
 ## Plan limits
 
 The server sets each poll's capacity and active-poll quota when it creates the poll. The client keeps a copy of those limits only to describe plans, on `PollCreationEntitlement` (`participantLimit`, `allowsUnlimitedActivePolls`). Read limits and entitlement identifiers from there instead of writing the numbers or strings again. `EntitlementContractTests` checks the copy against `packages/shared-config/entitlements.json`, and the database suite checks that file against `create_poll`. To change a limit, change the migration, the file and the enum together.

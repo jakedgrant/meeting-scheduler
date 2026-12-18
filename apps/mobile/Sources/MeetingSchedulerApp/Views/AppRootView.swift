@@ -29,3 +29,26 @@ public struct AppRootView: View {
             }
     }
 }
+
+#if DEBUG
+/// The app signed in to sample polls with no backend, for checking screens by hand. The app
+/// shows it when a debug build launches with `-demo`.
+public struct DemoRootView: View {
+    private let clock = AppClock.system
+    @State private var demo: DemoServices
+    @State private var pendingPollLink: PollLink?
+
+    public init() {
+        _demo = State(initialValue: DemoServices(now: clock.now))
+        MeetfulFonts.applyNavigationBarAppearance()
+    }
+
+    public var body: some View {
+        ContentView(pendingPollLink: $pendingPollLink)
+            .font(.mfBody)
+            .tint(.mfPine)
+            .previewServices(
+                auth: demo.auth, polls: demo.polls, calendar: demo.calendar, purchases: demo.purchases, clock: clock)
+    }
+}
+#endif
