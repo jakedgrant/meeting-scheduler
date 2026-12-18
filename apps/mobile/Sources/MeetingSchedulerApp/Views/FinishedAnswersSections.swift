@@ -9,17 +9,14 @@ struct FinishedAnswersSections: View {
     let closedEdits: Int
     let onShowResults: () -> Void
 
-    /// The viewer opened or closed Your answers; until then it follows how they arrived.
-    @State private var answersChoice: Bool?
+    /// The viewer opened Your answers; it starts closed under the summary.
+    @State private var answersOpen = false
     @State private var openRow: UUID?
     @State private var commentChoice: Bool?
     @AccessibilityFocusState private var heroFocused: Bool
 
     private var editor: AvailabilityEditor { model.editor }
     private var pollTimeZone: String? { model.poll?.timezone }
-
-    /// Coming back opens the answers; finishing the stack leaves them closed under the summary.
-    private var answersOpen: Bool { answersChoice ?? model.isReturning }
 
     /// A restored draft with a changed comment shows its field.
     private var commentOpen: Bool {
@@ -122,7 +119,7 @@ struct FinishedAnswersSections: View {
 
     private var answersToggle: some View {
         Button {
-            withAnimation { answersChoice = !answersOpen }
+            withAnimation { answersOpen.toggle() }
             if !answersOpen { openRow = nil }
         } label: {
             HStack {

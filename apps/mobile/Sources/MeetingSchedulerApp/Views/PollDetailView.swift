@@ -554,7 +554,7 @@ private struct PollDetailScreen: View {
                 .foregroundStyle(Color.mfMuted)
             if let description = poll.description, !description.isEmpty {
                 Text(description)
-                    .font(.mfBody)
+                    .font(.mfSubheadline)
                     .foregroundStyle(Color.mfMuted)
             }
         }
@@ -649,8 +649,8 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// The options best first: the leading few, then the rest behind a disclosure. The best day
-    /// stands out in marigold; the host picks the day here.
+    /// The best day in a card of its own, then the other options in one card: the leading few,
+    /// then the rest behind a disclosure. The host picks the day here.
     @ViewBuilder
     private func resultsSection(_ poll: Poll) -> some View {
         let canPick = model.canPickDay && (model.finalEvent == nil || isChangingDay)
@@ -662,71 +662,79 @@ private struct PollDetailScreen: View {
             }
         }
         let ranked = model.rankedTimeOptions
-        let leading = Array(ranked.prefix(PollResultsText.leadingOptionCount))
-        let rest = Array(ranked.dropFirst(PollResultsText.leadingOptionCount))
-        let bestId = model.bestOptionId
-        ForEach(leading) { option in
-            resultSection(option, poll: poll, isBest: option.id == bestId, canPick: canPick,
-                          isFirst: option.id == ranked.first?.id, isLast: option.id == ranked.last?.id)
-        }
-        if !rest.isEmpty {
+        // The best day, when there is one, ranks first.
+        let best = ranked.first.flatMap { $0.id == model.bestOptionId ? $0 : nil }
+        let others = Array(ranked.dropFirst(best == nil ? 0 : 1))
+        // The leading count includes the best day, so the results show as many days as before.
+        let leading = Array(others.prefix(PollResultsText.leadingOptionCount - (best == nil ? 0 : 1)))
+        let rest = Array(others.dropFirst(leading.count))
+        if let best {
             Section {
-                Button {
-                    withAnimation { showsMoreResults.toggle() }
-                } label: {
-                    HStack {
-                        Text(PollResultsText.moreOptionsLabel(hiddenCount: rest.count, isExpanded: showsMoreResults))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .rotationEffect(.degrees(showsMoreResults ? 90 : 0))
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
-                }
-                .accessibilityValue(showsMoreResults ? Text("Expanded") : Text("Collapsed"))
+                resultRow(best, poll: poll, canPick: canPick)
             } footer: {
-                // The disclosure ends the list while it is closed, so it carries the waiting line.
-                if !showsMoreResults { waitingFooter }
+                if others.isEmpty { waitingFooter }
             }
-            if showsMoreResults {
-                ForEach(rest) { option in
-                    resultSection(option, poll: poll, isBest: option.id == bestId, canPick: canPick,
-                                  isFirst: option.id == ranked.first?.id, isLast: option.id == ranked.last?.id)
+        }
+        if !others.isEmpty {
+            Section {
+                ForEach(leading) { option in
+                    resultRow(option, poll: poll, canPick: canPick)
                 }
+                if showsMoreResults {
+                    ForEach(rest) { option in
+                        resultRow(option, poll: poll, canPick: canPick)
+                    }
+                }
+                if !rest.isEmpty {
+                    Button {
+                        withAnimation { showsMoreResults.toggle() }
+                    } label: {
+                        HStack {
+                            Text(PollResultsText.moreOptionsLabel(hiddenCount: rest.count, isExpanded: showsMoreResults))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .rotationEffect(.degrees(showsMoreResults ? 90 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityValue(showsMoreResults ? Text("Expanded") : Text("Collapsed"))
+                    .listRowBackground(Color.mfCard)
+                }
+            } footer: {
+                waitingFooter
             }
         }
     }
 
-    /// One ranked option as its own card: the first carries the "Best first" header, the last the
-    /// waiting line.
-    private func resultSection(
-        _ option: PollTimeOption, poll: Poll, isBest: Bool, canPick: Bool, isFirst: Bool, isLast: Bool
-    ) -> some View {
-        Section {
-            PollResultRow(
-                option: option,
-                pollTimeZone: poll.timezone,
-                now: model.now,
-                summary: model.responseSummary(for: option.id),
-                isBest: isBest,
-                yesNames: isBest ? model.yesNames(for: option.id) : [],
-                onPick: canPick ? {
-                    finalTimeOption = option
-                    showSelectFinalDateAlert = true
-                } : nil,
-                isPickDisabled: !model.canMutatePoll,
-                onShowResponses: { selectedTimeOption = option }
-            )
-            .listRowBackground(
-                RoundedRectangle(cornerRadius: MeetfulRadius.card)
-                    .fill(Color.mfCard)
-                    .strokeBorder(isBest ? Color.mfMarigold : Color.clear, lineWidth: 2)
-            )
-        } header: {
-            if isFirst { Text("Best first") }
-        } footer: {
-            if isLast { waitingFooter }
-        }
+    /// One ranked option. The best day's marigold outline sits inset from the row's edges with
+    /// corners that fit inside the section's: the section clips row backgrounds to its own
+    /// rounded shape (about 26 points on iOS 26), which cut the corners of a flush outline.
+    private func resultRow(_ option: PollTimeOption, poll: Poll, canPick: Bool) -> some View {
+        let isBest = option.id == model.bestOptionId
+        return PollResultRow(
+            option: option,
+            pollTimeZone: poll.timezone,
+            now: model.now,
+            summary: model.responseSummary(for: option.id),
+            isBest: isBest,
+            yesNames: isBest ? model.yesNames(for: option.id) : [],
+            onPick: canPick ? {
+                finalTimeOption = option
+                showSelectFinalDateAlert = true
+            } : nil,
+            isPickDisabled: !model.canMutatePoll,
+            onShowResponses: { selectedTimeOption = option }
+        )
+        .listRowBackground(
+            Color.mfCard.overlay {
+                if isBest {
+                    RoundedRectangle(cornerRadius: 20)
+                        .strokeBorder(Color.mfMarigold, lineWidth: 2)
+                        .padding(6)
+                }
+            }
+        )
     }
 
     /// "Still waiting on Sam and Priya" under whatever ends the results. Nudging people to answer
