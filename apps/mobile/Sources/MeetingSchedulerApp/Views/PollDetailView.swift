@@ -649,8 +649,8 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// The options best first in one card: the leading few, then the rest behind a disclosure.
-    /// The best day stands out in marigold; the host picks the day here.
+    /// The best day in a card of its own, then the other options in one card: the leading few,
+    /// then the rest behind a disclosure. The host picks the day here.
     @ViewBuilder
     private func resultsSection(_ poll: Poll) -> some View {
         let canPick = model.canPickDay && (model.finalEvent == nil || isChangingDay)
@@ -662,35 +662,48 @@ private struct PollDetailScreen: View {
             }
         }
         let ranked = model.rankedTimeOptions
-        let leading = Array(ranked.prefix(PollResultsText.leadingOptionCount))
-        let rest = Array(ranked.dropFirst(PollResultsText.leadingOptionCount))
-        Section {
-            ForEach(leading) { option in
-                resultRow(option, poll: poll, canPick: canPick)
+        // The best day, when there is one, ranks first.
+        let best = ranked.first.flatMap { $0.id == model.bestOptionId ? $0 : nil }
+        let others = Array(ranked.dropFirst(best == nil ? 0 : 1))
+        // The leading count includes the best day, so the results show as many days as before.
+        let leading = Array(others.prefix(PollResultsText.leadingOptionCount - (best == nil ? 0 : 1)))
+        let rest = Array(others.dropFirst(leading.count))
+        if let best {
+            Section {
+                resultRow(best, poll: poll, canPick: canPick)
+            } footer: {
+                if others.isEmpty { waitingFooter }
             }
-            if showsMoreResults {
-                ForEach(rest) { option in
+        }
+        if !others.isEmpty {
+            Section {
+                ForEach(leading) { option in
                     resultRow(option, poll: poll, canPick: canPick)
                 }
-            }
-            if !rest.isEmpty {
-                Button {
-                    withAnimation { showsMoreResults.toggle() }
-                } label: {
-                    HStack {
-                        Text(PollResultsText.moreOptionsLabel(hiddenCount: rest.count, isExpanded: showsMoreResults))
-                        Spacer()
-                        Image(systemName: "chevron.right")
-                            .rotationEffect(.degrees(showsMoreResults ? 90 : 0))
-                            .accessibilityHidden(true)
+                if showsMoreResults {
+                    ForEach(rest) { option in
+                        resultRow(option, poll: poll, canPick: canPick)
                     }
-                    .contentShape(Rectangle())
                 }
-                .accessibilityValue(showsMoreResults ? Text("Expanded") : Text("Collapsed"))
-                .listRowBackground(Color.mfCard)
+                if !rest.isEmpty {
+                    Button {
+                        withAnimation { showsMoreResults.toggle() }
+                    } label: {
+                        HStack {
+                            Text(PollResultsText.moreOptionsLabel(hiddenCount: rest.count, isExpanded: showsMoreResults))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .rotationEffect(.degrees(showsMoreResults ? 90 : 0))
+                                .accessibilityHidden(true)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .accessibilityValue(showsMoreResults ? Text("Expanded") : Text("Collapsed"))
+                    .listRowBackground(Color.mfCard)
+                }
+            } footer: {
+                waitingFooter
             }
-        } footer: {
-            waitingFooter
         }
     }
 
