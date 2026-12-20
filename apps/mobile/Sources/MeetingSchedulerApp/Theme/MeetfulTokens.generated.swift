@@ -42,6 +42,26 @@ enum MeetfulPalette {
     static let no = adaptive(light: 0xC9CDCA, dark: 0x4A5350)
     /// Icons and text on no.
     static let onNo = adaptive(light: 0x1C2321, dark: 0xEEF0EC)
+    /// Heat map days where no one can make it at the best time.
+    static let heat0 = adaptive(light: 0xEFEBE3, dark: 0x262D2C)
+    /// Heat map days where under 40% can make it at the best time.
+    static let heat1 = adaptive(light: 0x8EB0EE, dark: 0x2D5CB8)
+    /// Heat map days where 40% to under 70% can make it at the best time.
+    static let heat2 = adaptive(light: 0x598CE4, dark: 0x5B8BE8)
+    /// Heat map days where 70% to under 100% can make it at the best time.
+    static let heat3 = adaptive(light: 0x1D5FD1, dark: 0x8FB2F7)
+    /// Heat map days where everyone can make it at the best time.
+    static let heat4 = adaptive(light: 0x0E377F, dark: 0xD3E1FD)
+    /// Text on heat-0.
+    static let onHeat0 = adaptive(light: 0x1C2321, dark: 0xEEF0EC)
+    /// Text on heat-1.
+    static let onHeat1 = adaptive(light: 0x1C2321, dark: 0xEEF0EC)
+    /// Text on heat-2.
+    static let onHeat2 = adaptive(light: 0x1C2321, dark: 0x15191A)
+    /// Text on heat-3.
+    static let onHeat3 = adaptive(light: 0xFFFFFF, dark: 0x15191A)
+    /// Text on heat-4.
+    static let onHeat4 = adaptive(light: 0xFFFFFF, dark: 0x15191A)
     /// Maybe text and outlines on card backgrounds.
     static let maybeInk = adaptive(light: 0x9A5B0B, dark: 0xF2A65A)
     /// Unavailable swipe tint.
@@ -115,6 +135,26 @@ extension ShapeStyle where Self == Color {
     static var mfNo: Color { MeetfulPalette.no }
     /// Icons and text on no.
     static var mfOnNo: Color { MeetfulPalette.onNo }
+    /// Heat map days where no one can make it at the best time.
+    static var mfHeat0: Color { MeetfulPalette.heat0 }
+    /// Heat map days where under 40% can make it at the best time.
+    static var mfHeat1: Color { MeetfulPalette.heat1 }
+    /// Heat map days where 40% to under 70% can make it at the best time.
+    static var mfHeat2: Color { MeetfulPalette.heat2 }
+    /// Heat map days where 70% to under 100% can make it at the best time.
+    static var mfHeat3: Color { MeetfulPalette.heat3 }
+    /// Heat map days where everyone can make it at the best time.
+    static var mfHeat4: Color { MeetfulPalette.heat4 }
+    /// Text on heat-0.
+    static var mfOnHeat0: Color { MeetfulPalette.onHeat0 }
+    /// Text on heat-1.
+    static var mfOnHeat1: Color { MeetfulPalette.onHeat1 }
+    /// Text on heat-2.
+    static var mfOnHeat2: Color { MeetfulPalette.onHeat2 }
+    /// Text on heat-3.
+    static var mfOnHeat3: Color { MeetfulPalette.onHeat3 }
+    /// Text on heat-4.
+    static var mfOnHeat4: Color { MeetfulPalette.onHeat4 }
     /// Maybe text and outlines on card backgrounds.
     static var mfMaybeInk: Color { MeetfulPalette.maybeInk }
     /// Unavailable swipe tint.

@@ -40,6 +40,10 @@ public struct CalendarDay: Hashable, Comparable, Sendable, CustomStringConvertib
 
     public var description: String { String(format: "%04d-%02d-%02d", year, month, day) }
 
+    /// The day of the week, counted as `Calendar.Component.weekday` counts it: 1 for Sunday
+    /// through 7 for Saturday.
+    public var weekday: Int { Self.utc.component(.weekday, from: utcMidnight) }
+
     public static func < (lhs: Self, rhs: Self) -> Bool {
         (lhs.year, lhs.month, lhs.day) < (rhs.year, rhs.month, rhs.day)
     }

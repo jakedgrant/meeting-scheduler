@@ -52,11 +52,20 @@ public struct GroupResults: Sendable {
     ) -> [(option: PollTimeOption, summary: ResponseSummary)] {
         options
             .map { (option: $0, summary: ResponseSummary(optionId: $0.id, participants: participants, responses: responses)) }
-            .sorted { a, b in
-                if a.summary.available != b.summary.available { return a.summary.available > b.summary.available }
-                if a.summary.maybe != b.summary.maybe { return a.summary.maybe > b.summary.maybe }
-                if a.summary.unavailable != b.summary.unavailable { return a.summary.unavailable < b.summary.unavailable }
-                return a.option.startTime < b.option.startTime
-            }
+            .sorted(by: ranksBefore)
+    }
+
+    /// Whether `a` ranks above `b` in the results: the order `rank` sorts by.
+    public static func ranksBefore(
+        _ a: (option: PollTimeOption, summary: ResponseSummary), _ b: (option: PollTimeOption, summary: ResponseSummary)
+    ) -> Bool {
+        let (aCounts, bCounts) = (rankCounts(a.summary), rankCounts(b.summary))
+        return aCounts != bCounts ? aCounts > bCounts : a.option.startTime < b.option.startTime
+    }
+
+    /// The counts the results rank by, the larger first: yes, then maybe, then fewer no. Two
+    /// options with equal keys tie until their start times break it.
+    public static func rankCounts(_ summary: ResponseSummary) -> (yes: Int, maybe: Int, fewerNo: Int) {
+        (summary.available, summary.maybe, -summary.unavailable)
     }
 }

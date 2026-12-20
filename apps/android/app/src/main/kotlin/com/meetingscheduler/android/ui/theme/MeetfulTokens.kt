@@ -46,6 +46,26 @@ data class MeetfulColors(
     val no: Color,
     /** Icons and text on no. */
     val onNo: Color,
+    /** Heat map days where no one can make it at the best time. */
+    val heat0: Color,
+    /** Heat map days where under 40% can make it at the best time. */
+    val heat1: Color,
+    /** Heat map days where 40% to under 70% can make it at the best time. */
+    val heat2: Color,
+    /** Heat map days where 70% to under 100% can make it at the best time. */
+    val heat3: Color,
+    /** Heat map days where everyone can make it at the best time. */
+    val heat4: Color,
+    /** Text on heat-0. */
+    val onHeat0: Color,
+    /** Text on heat-1. */
+    val onHeat1: Color,
+    /** Text on heat-2. */
+    val onHeat2: Color,
+    /** Text on heat-3. */
+    val onHeat3: Color,
+    /** Text on heat-4. */
+    val onHeat4: Color,
     /** Maybe text and outlines on card backgrounds. */
     val maybeInk: Color,
     /** Unavailable swipe tint. */
@@ -88,6 +108,16 @@ val LightMeetfulColors = MeetfulColors(
     onMaybe = Color(0xFF1C2321),
     no = Color(0xFFC9CDCA),
     onNo = Color(0xFF1C2321),
+    heat0 = Color(0xFFEFEBE3),
+    heat1 = Color(0xFF8EB0EE),
+    heat2 = Color(0xFF598CE4),
+    heat3 = Color(0xFF1D5FD1),
+    heat4 = Color(0xFF0E377F),
+    onHeat0 = Color(0xFF1C2321),
+    onHeat1 = Color(0xFF1C2321),
+    onHeat2 = Color(0xFF1C2321),
+    onHeat3 = Color(0xFFFFFFFF),
+    onHeat4 = Color(0xFFFFFFFF),
     maybeInk = Color(0xFF9A5B0B),
     unavailable = Color(0xFF7D8682),
     unavailableInk = Color(0xFF5C6662),
@@ -120,6 +150,16 @@ val DarkMeetfulColors = MeetfulColors(
     onMaybe = Color(0xFF1C2321),
     no = Color(0xFF4A5350),
     onNo = Color(0xFFEEF0EC),
+    heat0 = Color(0xFF262D2C),
+    heat1 = Color(0xFF2D5CB8),
+    heat2 = Color(0xFF5B8BE8),
+    heat3 = Color(0xFF8FB2F7),
+    heat4 = Color(0xFFD3E1FD),
+    onHeat0 = Color(0xFFEEF0EC),
+    onHeat1 = Color(0xFFEEF0EC),
+    onHeat2 = Color(0xFF15191A),
+    onHeat3 = Color(0xFF15191A),
+    onHeat4 = Color(0xFF15191A),
     maybeInk = Color(0xFFF2A65A),
     unavailable = Color(0xFF6E7773),
     unavailableInk = Color(0xFFC3CAC6),

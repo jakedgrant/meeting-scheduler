@@ -20,6 +20,16 @@
     <color name="mf_on_maybe">#1C2321</color>
     <color name="mf_no">#4A5350</color>
     <color name="mf_on_no">#EEF0EC</color>
+    <color name="mf_heat_0">#262D2C</color>
+    <color name="mf_heat_1">#2D5CB8</color>
+    <color name="mf_heat_2">#5B8BE8</color>
+    <color name="mf_heat_3">#8FB2F7</color>
+    <color name="mf_heat_4">#D3E1FD</color>
+    <color name="mf_on_heat_0">#EEF0EC</color>
+    <color name="mf_on_heat_1">#EEF0EC</color>
+    <color name="mf_on_heat_2">#15191A</color>
+    <color name="mf_on_heat_3">#15191A</color>
+    <color name="mf_on_heat_4">#15191A</color>
     <color name="mf_maybe_ink">#F2A65A</color>
     <color name="mf_unavailable">#6E7773</color>
     <color name="mf_unavailable_ink">#C3CAC6</color>

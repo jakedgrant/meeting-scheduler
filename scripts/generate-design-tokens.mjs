@@ -16,7 +16,7 @@ const colors = Object.entries(tokens.color).map(([name, value]) => {
 	for (const mode of ['light', 'dark']) {
 		if (!/^#[0-9A-F]{6}$/.test(value[mode])) throw new Error(`color.${name}.${mode} must be #RRGGBB in upper case, not ${value[mode]}`);
 	}
-	if (!/^[a-z]+(-[a-z]+)*$/.test(name)) throw new Error(`color name ${name} must be lower-case words joined by hyphens`);
+	if (!/^[a-z]+(-[a-z0-9]+)*$/.test(name)) throw new Error(`color name ${name} must be lower-case words or numbers joined by hyphens, starting with a word`);
 	return { name, ...value };
 });
 const radii = Object.entries(tokens.radius);
