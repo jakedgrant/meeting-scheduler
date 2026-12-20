@@ -1,5 +1,5 @@
 {
-  "originHash" : "9772687bf53593a01e085f2bb485802f1be9bc2dfdd93086cc183bb2625d204e",
+  "originHash" : "548849f6a4248ae03a557ab51d2137feaeeac126fa6cf89f6f2d68c4441cd2b4",
   "pins" : [
     {
       "identity" : "purchases-ios",
@@ -15,8 +15,8 @@
       "kind" : "remoteSourceControl",
       "location" : "https://github.com/supabase-community/supabase-swift.git",
       "state" : {
-        "revision" : "63fa5a8c650fad12a14543186024bd3214a65d9c",
-        "version" : "2.55.6"
+        "revision" : "40ea794decb356d3429128ae6433243c1eb0257a",
+        "version" : "2.55.9"
       }
     },
     {
