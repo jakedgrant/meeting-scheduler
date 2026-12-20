@@ -37,6 +37,10 @@ private struct PollDetailScreen: View {
     @State private var isChangingDay = false
     /// Whether the Results tab shows the options past the leading few.
     @State private var showsMoreResults = false
+    /// List or heat map on the Results tab, kept on the device.
+    @AppStorage("pollResultsLayout") private var resultsLayout = ResultsLayout.calendar
+    /// The day the heat map's card shows, once the viewer taps one.
+    @State private var selectedResultsDay: CalendarDay?
     @State private var showGroupResults = false
     /// Whether this visit loaded the poll, so returning from Group results doesn't reload it.
     @State private var hasLoaded = false
@@ -649,8 +653,8 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// The best day in a card of its own, then the other options in one card: the leading few,
-    /// then the rest behind a disclosure. The host picks the day here.
+    /// The heat map or the ranked list, with the pills to switch between them when every option
+    /// fits on one day. The host picks the day here.
     @ViewBuilder
     private func resultsSection(_ poll: Poll) -> some View {
         let canPick = model.canPickDay && (model.finalEvent == nil || isChangingDay)
@@ -661,6 +665,58 @@ private struct PollDetailScreen: View {
                 Text("Pick a new day below to replace the one picked.")
             }
         }
+        let results = model.resultsCalendar()
+        if results != nil {
+            // Headers rather than rows: a row clips its content to its rounded shape even with a
+            // clear background, which would cut off the corners and the selected day's ring.
+            Section {
+            } header: {
+                ResultsLayoutPicker(layout: $resultsLayout)
+                    .textCase(nil)
+                    .listRowInsets(EdgeInsets())
+            }
+        }
+        if let results, resultsLayout == .calendar {
+            heatMapSections(results, poll: poll, canPick: canPick)
+        } else {
+            rankedSections(poll, canPick: canPick)
+        }
+    }
+
+    /// The heat map, then a card for the day picked on it: at first the day of the best option.
+    @ViewBuilder
+    private func heatMapSections(_ results: ResultsCalendar, poll: Poll, canPick: Bool) -> some View {
+        let day = selectedResultsDay.flatMap(results.day(on:)) ?? results.initialDay
+        Section {
+        } header: {
+            ResultsHeatMap(results: results, selection: Binding(get: { day.date }, set: { selectedResultsDay = $0 }))
+                .foregroundStyle(Color.mfInk)
+                .textCase(nil)
+                .listRowInsets(EdgeInsets())
+        }
+        Section {
+            ResultsDayCard(
+                day: day,
+                isTiedBest: results.hasTiedBestDays,
+                pollTimeZone: poll.timezone,
+                now: model.now,
+                onPick: canPick ? { option in
+                    finalTimeOption = option
+                    showSelectFinalDateAlert = true
+                } : nil,
+                isPickDisabled: !model.canMutatePoll,
+                onShowResponses: { selectedTimeOption = $0 }
+            )
+            .listRowBackground(resultBackground(isBest: day.isBest))
+        } footer: {
+            waitingFooter
+        }
+    }
+
+    /// The best day in a card of its own, then the other options in one card: the leading few,
+    /// then the rest behind a disclosure.
+    @ViewBuilder
+    private func rankedSections(_ poll: Poll, canPick: Bool) -> some View {
         let ranked = model.rankedTimeOptions
         // The best day, when there is one, ranks first.
         let best = ranked.first.flatMap { $0.id == model.bestOptionId ? $0 : nil }
@@ -707,9 +763,7 @@ private struct PollDetailScreen: View {
         }
     }
 
-    /// One ranked option. The best day's marigold outline sits inset from the row's edges with
-    /// corners that fit inside the section's: the section clips row backgrounds to its own
-    /// rounded shape (about 26 points on iOS 26), which cut the corners of a flush outline.
+    /// One ranked option.
     private func resultRow(_ option: PollTimeOption, poll: Poll, canPick: Bool) -> some View {
         let isBest = option.id == model.bestOptionId
         return PollResultRow(
@@ -726,15 +780,21 @@ private struct PollDetailScreen: View {
             isPickDisabled: !model.canMutatePoll,
             onShowResponses: { selectedTimeOption = option }
         )
-        .listRowBackground(
-            Color.mfCard.overlay {
-                if isBest {
-                    RoundedRectangle(cornerRadius: 20)
-                        .strokeBorder(Color.mfMarigold, lineWidth: 2)
-                        .padding(6)
-                }
+        .listRowBackground(resultBackground(isBest: isBest))
+    }
+
+    /// A result's card, outlined in marigold on the best day. The outline sits inset from the
+    /// row's edges with corners that fit inside the section's: the section clips row backgrounds
+    /// to its own rounded shape (about 26 points on iOS 26), which cut the corners of a flush
+    /// outline.
+    private func resultBackground(isBest: Bool) -> some View {
+        Color.mfCard.overlay {
+            if isBest {
+                RoundedRectangle(cornerRadius: 20)
+                    .strokeBorder(Color.mfMarigold, lineWidth: 2)
+                    .padding(6)
             }
-        )
+        }
     }
 
     /// "Still waiting on Sam and Priya" under whatever ends the results. Nudging people to answer

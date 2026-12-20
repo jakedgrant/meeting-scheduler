@@ -225,6 +225,16 @@ public final class PollDetailModel {
         return first.id
     }
 
+    /// The Results tab's heat map, laid out from `calendar`'s first weekday and zone. Nil when there
+    /// are no options, or when an option runs past midnight there, so only the list can show it.
+    public func resultsCalendar(calendar: Calendar = .current) -> ResultsCalendar? {
+        ResultsCalendar(
+            entries: timeOptions.map { ResultsCalendar.Entry(option: $0, summary: responseSummary(for: $0.id)) },
+            rosterCount: participants.count,
+            pollTimeZone: poll?.timezone,
+            calendar: calendar)
+    }
+
     /// Everyone who said yes to an option, in roster order.
     public func yesNames(for optionId: UUID) -> [String] {
         let answers = ResponseSummary.answers(to: optionId, from: Set(participants.map(\.id)), responses: responses)

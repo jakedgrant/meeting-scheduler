@@ -321,6 +321,21 @@ final class PollDetailModelTests: XCTestCase {
         XCTAssertEqual(fixture.model.yesNames(for: fixture.options[1].id), [])
     }
 
+    func testTheResultsCalendarShadesEachOptionsDayFromThePollsCounts() async throws {
+        let fixture = fixture()
+        await fixture.model.load()
+        var chicago = Calendar(identifier: .gregorian)
+        chicago.timeZone = TimeZone(identifier: "America/Chicago")!
+
+        let results = try XCTUnwrap(fixture.model.resultsCalendar(calendar: chicago))
+        XCTAssertEqual(results.rosterCount, 2)
+        XCTAssertEqual(results.days.map(\.best.option.id), fixture.options.map(\.id))
+        // The list's first option holds the day the card opens on: one yes of two.
+        XCTAssertEqual(results.initialDay.best.option.id, fixture.model.rankedTimeOptions.first?.id)
+        XCTAssertEqual(results.initialDay.level, .some)
+        XCTAssertEqual(results.bestDays.map(\.date), [results.initialDay.date])
+    }
+
     func testTheFinalOptionIsTheOneWithThePickedInterval() async {
         let open = fixture()
         await open.model.load()

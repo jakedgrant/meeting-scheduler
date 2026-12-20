@@ -36,20 +36,8 @@ public enum TimeOptionLabel {
         locale: Locale = .current
     ) -> String {
         let base = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
-        let uses12Hour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("a") ?? false
-        let symbols = DateFormatter()
-        symbols.locale = locale
-        symbols.calendar = calendar
         func time(_ date: Date, period: Bool) -> String {
-            guard uses12Hour else { return date.formatted(base.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
-            let hour = base.hour(.defaultDigits(amPM: .abbreviated))
-            let text = date.formatted(calendar.component(.minute, from: date) == 0 ? hour : hour.minute(.twoDigits))
-            guard !period else { return text }
-            // `amPM: .omitted` pads the hour ("06") on some OS versions, so the shared AM/PM is removed
-            // from the formatted text instead.
-            let symbol = calendar.component(.hour, from: date) < 12 ? symbols.amSymbol : symbols.pmSymbol
-            guard let symbol, !symbol.isEmpty else { return text }
-            return text.replacingOccurrences(of: symbol, with: "").trimmingCharacters(in: .whitespaces)
+            clockTime(date, period: period, calendar: calendar, locale: locale)
         }
         guard calendar.isDate(start, inSameDayAs: end) else {
             let range = "\(time(start, period: true)) – \(time(end, period: true))"
@@ -58,6 +46,36 @@ public enum TimeOptionLabel {
         }
         let sharesPeriod = (calendar.component(.hour, from: start) < 12) == (calendar.component(.hour, from: end) < 12)
         return "\(time(start, period: !sharesPeriod))–\(time(end, period: true))"
+    }
+
+    /// A start time short enough for a heat map day: "7 PM" on the hour, or "6:30" off it, where
+    /// the day's card shows the whole range. A 24-hour locale shows "19:00".
+    public static func compactStart(of option: PollTimeOption, calendar: Calendar = .current, locale: Locale = .current) -> String {
+        guard !option.isAllDay else {
+            return String(localized: "All day", comment: "A heat map day whose best option is all day")
+        }
+        return clockTime(
+            option.startTime, period: calendar.component(.minute, from: option.startTime) == 0,
+            calendar: calendar, locale: locale)
+    }
+
+    /// "7 PM", "6:30 PM", or without its AM/PM when `period` is false: "6:30". A 24-hour locale
+    /// always shows "18:30".
+    private static func clockTime(_ date: Date, period: Bool, calendar: Calendar, locale: Locale) -> String {
+        let base = Date.FormatStyle(locale: locale, calendar: calendar, timeZone: calendar.timeZone)
+        let uses12Hour = DateFormatter.dateFormat(fromTemplate: "j", options: 0, locale: locale)?.contains("a") ?? false
+        guard uses12Hour else { return date.formatted(base.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits)) }
+        let hour = base.hour(.defaultDigits(amPM: .abbreviated))
+        let text = date.formatted(calendar.component(.minute, from: date) == 0 ? hour : hour.minute(.twoDigits))
+        guard !period else { return text }
+        // `amPM: .omitted` pads the hour ("06") on some OS versions, so the AM/PM is removed from
+        // the formatted text instead.
+        let symbols = DateFormatter()
+        symbols.locale = locale
+        symbols.calendar = calendar
+        let symbol = calendar.component(.hour, from: date) < 12 ? symbols.amSymbol : symbols.pmSymbol
+        guard let symbol, !symbol.isEmpty else { return text }
+        return text.replacingOccurrences(of: symbol, with: "").trimmingCharacters(in: .whitespaces)
     }
 
     /// "Conflicts with Design review, 5:30 – 7 PM", "Conflicts with Design review and 2 more", or a
