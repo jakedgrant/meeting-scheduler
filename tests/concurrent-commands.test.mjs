@@ -204,6 +204,68 @@ test('real PostgreSQL command ordering with independent sessions', { timeout: 90
     assert.equal(outcome.result[0].result.admitted, false);
     assert.equal((await query(admin, 'SELECT count(*)::int AS n FROM private.calendar_check_admissions WHERE user_id=$1', [owner]))[0].n, 2);
   });
+  const claimNotifications = client => query(client,
+    "SELECT public.notification_admin('claim','{\"limit\":100}') AS result");
+  const jobsFor = (rows, f, kind) => rows[0].result.filter(job => job.poll_id === f.poll && job.kind === kind);
+  // Real clock: every hour counts as daytime, and waits are skipped by backdating.
+  await admin.query("UPDATE private.notification_settings SET enabled=true, day_start='00:00', day_end='24:00'");
+  for (const [index, user] of [owner, member].entries()) {
+    const session = randomUUID();
+    await admin.query('INSERT INTO auth.sessions(id,user_id) VALUES($1,$2)', [session, user]);
+    await admin.query(`INSERT INTO private.push_devices(platform,environment,token,user_id,session_id,time_zone,registered_at)
+      VALUES('ios','sandbox',$1,$2,$3,'UTC',now())`, [String(index).repeat(64), user, session]);
+  }
+  const answeredFixture = async () => {
+    const f = await fixture();
+    await admin.query(`UPDATE public.poll_time_options SET start_time=now()+interval '30 days',
+      end_time=now()+interval '31 days' WHERE id=$1`, [f.option]);
+    await role(first, 'authenticated', member);
+    await save(first, f);
+    await admin.query(`UPDATE private.response_announcements SET pending_since=pending_since-interval '11 minutes',
+      changed_at=changed_at-interval '11 minutes' WHERE participant_id=$1`, [f.participant]);
+    return f;
+  };
+  await t.test('two notification workers never claim the same work', async () => {
+    const f = await answeredFixture();
+    await role(first, 'service_role'); await role(second, 'service_role');
+    const { won, outcome } = await race(() => claimNotifications(first), () => claimNotifications(second));
+    assert.equal(jobsFor(won, f, 'responses').length, 1);
+    assert.equal(jobsFor(outcome.result, f, 'responses').length, 0);
+  });
+  await t.test('an uncommitted notification claim blocks neither a save nor finalization', async () => {
+    const f = await answeredFixture();
+    await role(first, 'service_role');
+    await first.query('BEGIN');
+    try {
+      assert.equal(jobsFor(await claimNotifications(first), f, 'responses').length, 1);
+      await second.query("SET lock_timeout='1s'");
+      await role(second, 'authenticated', member);
+      await save(second, f);
+      await role(second, 'authenticated', owner);
+      await final(second, f);
+    } finally {
+      await first.query('ROLLBACK');
+      await second.query('SET lock_timeout=0');
+    }
+  });
+  await t.test('a save that began before a notification claim and commits after it stays pending', async () => {
+    const f = await answeredFixture();
+    await first.query('BEGIN');
+    try {
+      await query(first, 'SELECT public.save_availability($1,$2,$3) AS result',
+        [f.poll, randomUUID(), sqlValue([{ time_option_id: f.option, status: 'maybe' }])]);
+      await role(second, 'service_role');
+      const [job] = jobsFor(await claimNotifications(second), f, 'responses');
+      await first.query('COMMIT');
+      const [{ result }] = await query(second, "SELECT public.notification_admin('complete',$1) AS result", [sqlValue(
+        { id: job.id, lease_id: job.lease_id, delivered: job.devices.map(device => device.id), invalid: [] })]);
+      assert.equal(result, 'sent');
+    } finally { await first.query('ROLLBACK'); }
+    const [row] = await query(admin, `SELECT changed_at IS NOT NULL AS pending,
+      announced <> private.answer_fingerprint(participant_id) AS differs
+      FROM private.response_announcements WHERE participant_id=$1`, [f.participant]);
+    assert.deepEqual(row, { pending: true, differs: true });
+  });
   for (const action of ['edit', 'delete']) {
     await t.test(`finalization commits before waiting option ${action}: mutation rejected`, async () => {
       const f = await fixture();
