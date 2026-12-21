@@ -11,6 +11,7 @@ A participant can leave a poll that is still open. Leaving removes their members
 | Which polls | Only open polls: `active`, with `closes_at` unset or in the future. Closed, finalized, expired, draft and archived polls return `42501` / `Poll is not accepting changes`, and nothing changes. |
 | Who | A signed-in member leaves as `auth.uid()` and names the membership the screen shows, so a stale screen cannot remove a newer membership made elsewhere. A guest leaves with its participant ID and capability. A signed-in device may also use a guest capability, as with saves. |
 | What is removed | The `poll_participants` row. Foreign keys remove its availability responses (with notes), response version state, stored `save_availability` results and, for a guest, the private credential and contact email. The comment lives on the row. `private.participant_merge_audit` rows that name it as the participant or the survivor are deleted too, so merged duplicates go with it. Its legacy cross-poll responses in `private.response_invariant_quarantine` are also deleted. |
+| What is kept | For signed-in members, `private.announced_participants` records that the account once answered this poll, and `private.notification_deliveries` records which notifications it was sent. Neither holds answers. They stop leaving and rejoining from repeating notifications. |
 | Owner | The poll owner can leave as a participant. They still own the poll and see it in their list. |
 | Capacity | The row no longer counts toward `max_participants`, so leaving frees a place. |
 | Rejoining | Allowed while the poll is open. It creates a new, empty membership with a new ID. |
@@ -78,5 +79,4 @@ Apply the migration before shipping the clients. Before the migration lands, a c
 
 ## Open items
 
-- Leaving sends no notification. Notifying the owner is a separate change.
 - Account deletion anonymizes rows but leaves their `private.response_invariant_quarantine` copies. That predates this change.

@@ -288,6 +288,9 @@ export type Database = {
           display_name: string | null
           email: string
           id: string
+          notify_final_day: boolean
+          notify_reminders: boolean
+          notify_responses: boolean
           onboarding_completed_at: string | null
           timezone: string
           updated_at: string
@@ -299,6 +302,9 @@ export type Database = {
           display_name?: string | null
           email: string
           id: string
+          notify_final_day?: boolean
+          notify_reminders?: boolean
+          notify_responses?: boolean
           onboarding_completed_at?: string | null
           timezone?: string
           updated_at?: string
@@ -310,6 +316,9 @@ export type Database = {
           display_name?: string | null
           email?: string
           id?: string
+          notify_final_day?: boolean
+          notify_reminders?: boolean
+          notify_responses?: boolean
           onboarding_completed_at?: string | null
           timezone?: string
           updated_at?: string
@@ -501,6 +510,12 @@ export type Database = {
         }
         Returns: boolean
       }
+      is_poll_muted: {
+        Args: {
+          poll_uuid: string | null
+        }
+        Returns: boolean
+      }
       is_poll_participant: {
         Args: {
           poll_uuid: string | null
@@ -556,6 +571,14 @@ export type Database = {
         }
         Returns: Json
       }
+      register_push_device: {
+        Args: {
+          device_token: string | null
+          environment: string | null
+          time_zone: string | null
+        }
+        Returns: undefined
+      }
       rotate_guest_token: {
         Args: {
           participant_uuid: string | null
@@ -574,6 +597,13 @@ export type Database = {
           guest_token?: string | null
         }
         Returns: Json
+      }
+      set_poll_muted: {
+        Args: {
+          poll_uuid: string | null
+          muted: boolean | null
+        }
+        Returns: boolean
       }
       update_guest_participant: {
         Args: {
